@@ -314,7 +314,7 @@ class DownloadedSurahTileV3 extends StatelessWidget {
                 path,
                 tag: MediaItem(
                   id: chap.id.toString(),
-                  title: chap.name ?? '',
+                  title: (chap.name ?? '').trim(),
                   album: chapterReciter.reciterName,
                 ),
               ),

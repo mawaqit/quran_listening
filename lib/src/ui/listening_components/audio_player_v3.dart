@@ -108,7 +108,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
               audioManager.currentReciterDetail?.id &&
               widget.chapter.id == audioManager.playingChapter?.id) {
             ///Already Playing the same Chapter from Same Section
-            audioManager.audioPlayer.play();
+            audioManager.play();
             audioManager.showHideFloatingPlayer(
               context: context,
               false,
@@ -137,7 +137,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                       path,
                       tag: MediaItem(
                         id: chap.id.toString(),
-                        title: chap.name ?? '',
+                        title: (chap.name ?? '').trim(),
                         album: widget.reciters[ind].reciterName,
                         artUri: artUri,
                         artist: widget.reciters[ind].reciterName,
@@ -156,7 +156,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                         Uri.parse(audioUrl),
                         tag: MediaItem(
                           id: chap.id.toString(),
-                          title: chap.name ?? '',
+                          title: (chap.name ?? '').trim(),
                           album: widget.reciters[ind].reciterName,
                           artist: widget.reciters[ind].reciterName,
                           artUri: artUri,
@@ -226,7 +226,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
           if (isSameReciter && isSamePlayerType && playlistRecitersMatch) {
             // same reciter as current player with matching playlist
             if (audioManager.playingChapter?.id == widget.chapter.id) {
-              audioManager.audioPlayer.play();
+              audioManager.play();
               audioManager.showHideFloatingPlayer(
                 context: context,
                 false,
@@ -277,7 +277,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                 path,
                 tag: MediaItem(
                   id: chap.id.toString(),
-                  title: chap.name ?? '',
+                  title: (chap.name ?? '').trim(),
                   album: widget.reciters[ind].reciterName,
                   artUri: artUri,
                   artist: widget.reciters[ind].reciterName,
@@ -295,7 +295,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                   Uri.parse(audioUrl),
                   tag: MediaItem(
                     id: chap.id.toString(),
-                    title: chap.name ?? '',
+                    title: (chap.name ?? '').trim(),
                     album: widget.reciters[ind].reciterName,
                     artUri: artUri,
                     artist: widget.reciters[ind].reciterName,
@@ -320,7 +320,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                 path,
                 tag: MediaItem(
                   id: chap.id.toString(),
-                  title: chap.name ?? '',
+                  title: (chap.name ?? '').trim(),
                   album: widget.reciters.first.reciterName,
                   artUri: artUri,
                   artist: widget.reciters.first.reciterName,
@@ -348,7 +348,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                   ),
                   tag: MediaItem(
                     id: widget.chapters[i].id.toString(),
-                    title: widget.chapters[i].name ?? '',
+                    title: (widget.chapters[i].name ?? '').trim(),
                     album: reciter.reciterName,
                     artist: reciter.reciterName,
                     artUri: artUri,
@@ -363,7 +363,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                 path,
                 tag: MediaItem(
                   id: widget.chapters[i].id.toString(),
-                  title: widget.chapters[i].name ?? '',
+                  title: (widget.chapters[i].name ?? '').trim(),
                   artUri: artUri,
                   artist: reciter.reciterName,
                   displaySubtitle: reciter.reciterName,
@@ -524,7 +524,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                                               },
                                               onPlayOnPhone: () {
                                                 Navigator.pop(ctx);
-                                                audioPlayer.play();
+                                                audioManager.play();
                                               },
                                             ),
                                       );
@@ -763,7 +763,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                             } else if (audioManager.isPlaying) {
                               await audioPlayer.pause();
                             } else {
-                              await audioPlayer.play();
+                              await audioManager.play();
                             }
                           },
                         ),
