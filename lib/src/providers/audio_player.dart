@@ -79,7 +79,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
               audioManager.currentReciterDetail?.id &&
               widget.chapter.id == audioManager.playingChapter?.id) {
             ///Already Playing the same Chapter from Same Section
-            audioPlayer.play();
+            audioManager.play();
             audioManager.showHideFloatingPlayer(
               false,
               context: context,
@@ -108,7 +108,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                       path,
                       tag: MediaItem(
                         id: chap.id.toString(),
-                        title: chap.name ?? '',
+                        title: (chap.name ?? '').trim(),
                         album: widget.reciters[ind].reciterName,
                       ),
                     ),
@@ -119,7 +119,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                       Uri.parse(chap.id.toString()),
                       tag: MediaItem(
                         id: chap.id.toString(),
-                        title: chap.name ?? '',
+                        title: (chap.name ?? '').trim(),
                         album: widget.reciters[ind].reciterName,
                       ),
                     ),
@@ -152,7 +152,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
             ///When Player Screen is already playing for this reciter
             if (audioManager.playingChapter?.id == widget.chapter.id) {
               ///Already Playing the same Chapter from Same Section
-              audioPlayer.play();
+              audioManager.play();
               audioManager.showHideFloatingPlayer(
                 false,
                 context: context,
@@ -204,7 +204,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                 path,
                 tag: MediaItem(
                   id: chap.id.toString(),
-                  title: chap.name ?? '',
+                  title: (chap.name ?? '').trim(),
                   album: widget.reciters[ind].reciterName,
                 ),
               ),
@@ -215,7 +215,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                 Uri.parse(chap.id.toString()),
                 tag: MediaItem(
                   id: chap.id.toString(),
-                  title: chap.name ?? '',
+                  title: (chap.name ?? '').trim(),
                   album: widget.reciters[ind].reciterName,
                 ),
               ),
@@ -236,7 +236,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                 path,
                 tag: MediaItem(
                   id: chap.id.toString(),
-                  title: chap.name ?? '',
+                  title: (chap.name ?? '').trim(),
                   album: widget.reciters.first.reciterName,
                 ),
               ),
@@ -262,7 +262,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                   ),
                   tag: MediaItem(
                     id: widget.chapters[i].id.toString(),
-                    title: widget.chapters[i].name ?? '',
+                    title: (widget.chapters[i].name ?? '').trim(),
                     album: reciter.reciterName,
                   ),
                 ),
@@ -274,7 +274,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                 path,
                 tag: MediaItem(
                   id: widget.chapters[i].id.toString(),
-                  title: widget.chapters[i].name ?? '',
+                  title: (widget.chapters[i].name ?? '').trim(),
                   album: reciter.reciterName,
                 ),
               ),
@@ -624,7 +624,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                                 } else if (audioManager.isPlaying) {
                                   await audioPlayer.pause();
                                 } else {
-                                  await audioPlayer.play();
+                                  await audioManager.play();
                                 }
                               },
                             ),
@@ -835,7 +835,7 @@ class FloatingQuranPlayer extends StatelessWidget {
                           } else if (audioManager.isPlaying) {
                             await audioPlayer.pause();
                           } else {
-                            await audioPlayer.play();
+                            await audioManager.play();
                           }
                         },
                       ),

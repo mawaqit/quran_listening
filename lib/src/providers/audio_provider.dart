@@ -215,6 +215,7 @@ class AudioPlayerProvider extends ChangeNotifier {
 
   Future<void> playIndex({int? index}) async {
     if (index != null) {
+      await onClaimAudioSession?.call();
       await _audioPlayer.seek(Duration.zero, index: index);
       _audioPlayer.play();
     }
@@ -410,6 +411,10 @@ class AudioPlayerProvider extends ChangeNotifier {
     // just stop current audio, keep player and streams
     await _audioPlayer.stop();
     await _audioPlayer.setSpeed(1.0);
+    // stop() emits the current index again, and the index listener restores
+    // playingRecitor from it: clear it once more so the next surah tap loads
+    // the playlist instead of resuming this stopped one.
+    playingRecitor = null;
   }
 
   // 🔹 HARD dispose: called only when provider itself is destroyed
@@ -441,6 +446,9 @@ class AudioPlayerProvider extends ChangeNotifier {
 
   Future<void> play() async {
     try {
+      // Another app player (Azkar, Duas, the mushaf) may hold the single
+      // background slot, even while paused: let the app stop it first.
+      await onClaimAudioSession?.call();
       await _audioPlayer.play();
       notifyListeners();
     } catch (e, stackTrace) {
@@ -468,6 +476,7 @@ class AudioPlayerProvider extends ChangeNotifier {
 
   Future<void> resume() async {
     try {
+      await onClaimAudioSession?.call();
       await _audioPlayer.seek(_audioPlayer.position);
       await _audioPlayer.play();
       notifyListeners();
