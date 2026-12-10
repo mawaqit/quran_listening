@@ -36,19 +36,20 @@ class GlassSurface extends StatelessWidget {
           borderRadius: radius,
           border: Border.all(color: c.glassEdge),
         ),
-        // Inset highlight along the top edge.
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: shape,
-            borderRadius: radius,
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [c.glassLine, c.glassLine.withValues(alpha: 0)],
-              stops: const [0, 0.08],
+        // `box-shadow: inset 0 1px 0 var(--gl-line)`: a 1px highlight
+        // along the top edge (clipped to the shape).
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            child,
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 1,
+              child: IgnorePointer(child: ColoredBox(color: c.glassLine)),
             ),
-          ),
-          child: child,
+          ],
         ),
       ),
     );
@@ -191,7 +192,9 @@ class GlassTopBar extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(12, top + 8, 12, 10),
+          // 12px to the 40px buttons' edges; they sit centred in 44px tap
+          // areas, hence 10.
+          padding: EdgeInsets.fromLTRB(10, top + 8, 10, 10),
           child: SizedBox(
             height: ListeningTokens.glassButton,
             child: Row(

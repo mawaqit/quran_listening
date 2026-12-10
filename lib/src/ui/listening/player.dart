@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:provider/provider.dart';
@@ -16,6 +18,7 @@ import '../design/progress_play_button.dart';
 import '../design/reciter_photo.dart';
 import '../design/surah_glyph.dart';
 import 'common.dart';
+import 'downloads_screen.dart' show listeningHidesNavbar;
 import 'sheets.dart';
 import 'tiles.dart';
 
@@ -33,8 +36,8 @@ Future<void> showFullPlayer(BuildContext context) async {
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      barrierColor: const Color(0x6B120A1E),
+      backgroundColor: ListeningColors.of(context).bg,
+      barrierColor: ListeningColors.of(context).scrim,
       constraints: const BoxConstraints(maxWidth: 640),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -77,32 +80,49 @@ class ListeningFullPlayer extends StatelessWidget {
     if (surah == null || reciter == null) {
       return SizedBox(height: height);
     }
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: height),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          6,
-          20,
-          8 + MediaQuery.paddingOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const _MinimiseHandle(),
-            _ArtPanel(surah: surah),
-            const SizedBox(height: 12),
-            _ReciterLine(reciter: reciter, surah: surah),
-            ValueListenableBuilder<bool>(
-              valueListenable: audio.waitingForNetwork,
-              builder:
-                  (context, waiting, _) =>
-                      waiting ? const _WaitingBar() : const SizedBox(height: 8),
-            ),
-            const _SeekBar(),
-            const SizedBox(height: 14),
-            const _Controls(),
-          ],
+    // `.player{height:60%}`: the art grows up to 220 and the seek bar and
+    // controls sit at the bottom (`.pl-low{margin-top:auto}`).
+    final scale = MediaQuery.textScalerOf(context);
+    final bottom = 8 + MediaQuery.paddingOf(context).bottom;
+    final fixed =
+        6 + // top padding
+        40 +
+        4 + // handle, gap
+        14 +
+        56 + // gap, reciter row
+        14 +
+        16 +
+        4 +
+        scale.scale(12) * 1.3 + // seek with times
+        14 +
+        56 + // controls
+        bottom;
+    final art = (height - fixed).clamp(110.0, 220.0);
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 6, 20, bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: height - 6 - bottom),
+        child: IntrinsicHeight(
+          child: Column(
+            children: [
+              const _MinimiseHandle(),
+              const SizedBox(height: 4),
+              _ArtPanel(surah: surah, minHeight: art),
+              const SizedBox(height: 14),
+              _ReciterLine(reciter: reciter, surah: surah),
+              const Spacer(),
+              const SizedBox(height: 14),
+              ValueListenableBuilder<bool>(
+                valueListenable: audio.waitingForNetwork,
+                builder:
+                    (context, waiting, _) =>
+                        waiting ? const _WaitingBar() : const SizedBox.shrink(),
+              ),
+              const _SeekBar(),
+              const SizedBox(height: 14),
+              const _Controls(),
+            ],
+          ),
         ),
       ),
     );
@@ -121,7 +141,7 @@ class _MinimiseHandle extends StatelessWidget {
         width: 22,
         height: 5,
         decoration: BoxDecoration(
-          color: c.tint22,
+          color: c.ink3.withValues(alpha: 0.95),
           borderRadius: BorderRadius.circular(3),
         ),
       ),
@@ -130,12 +150,13 @@ class _MinimiseHandle extends StatelessWidget {
       button: true,
       label: context.ls.minimisePlayer,
       excludeSemantics: true,
-      child: InkResponse(
+      child: InkWell(
         key: const Key('player_minimise'),
+        borderRadius: BorderRadius.circular(18),
         onTap: () => Navigator.of(context).maybePop(),
         child: SizedBox(
           width: 72,
-          height: 36,
+          height: 40,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -153,8 +174,9 @@ class _MinimiseHandle extends StatelessWidget {
 }
 
 class _ArtPanel extends StatelessWidget {
-  const _ArtPanel({required this.surah});
+  const _ArtPanel({required this.surah, this.minHeight = 110});
   final SurahModel surah;
+  final double minHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +188,7 @@ class _ArtPanel extends StatelessWidget {
       if (surah.makkia != null) surah.makkia == 1 ? ls.meccan : ls.medinan,
     ].join(' · ');
     return Container(
-      constraints: const BoxConstraints(minHeight: 110, maxHeight: 220),
+      constraints: BoxConstraints(minHeight: minHeight),
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
@@ -176,14 +198,15 @@ class _ArtPanel extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Flexible(
-            child: ExcludeSemantics(
-              child: FittedBox(
-                child: SurahGlyph(surahId: surah.id, size: 80, color: c.ink),
-              ),
+          ExcludeSemantics(
+            child: SurahGlyph(
+              surahId: surah.id,
+              size: 80,
+              lineHeight: 0.8,
+              color: c.accent,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           Text(
             (surah.name ?? '').trim(),
             key: const Key('player_surah_name'),
@@ -196,7 +219,7 @@ class _ArtPanel extends StatelessWidget {
               color: c.ink,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
             meta,
             textAlign: TextAlign.center,
@@ -233,12 +256,16 @@ class _ReciterLine extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 onTap: () => showChangeReciterSheet(context, surah, reciter),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 4,
+                  ),
                   child: Row(
                     children: [
+                      // 46: 2px padding with a 1.5px accent ring inside it.
                       Container(
                         padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
+                        foregroundDecoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(color: c.accent, width: 1.5),
                         ),
@@ -266,7 +293,7 @@ class _ReciterLine extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 2),
+                                const SizedBox(width: 4),
                                 Icon(
                                   ListeningIcons.arrowDown,
                                   size: 16,
@@ -274,8 +301,9 @@ class _ReciterLine extends StatelessWidget {
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 2),
                             Text(
-                              recitationShortLabel(reciter),
+                              recitationLongLabel(reciter),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: 12, color: c.ink3),
@@ -350,11 +378,11 @@ class _PlayerDownloadCircle extends StatelessWidget {
                           progress: progress,
                           color: c.accent,
                           trackColor: c.tint22,
-                          strokeWidth: 2,
+                          strokeWidth: 2.4,
                         ),
                       ),
                     )
-                    : Icon(ListeningIcons.download, size: 18, color: c.accent),
+                    : Icon(ListeningIcons.download, size: 18, color: c.ink2),
           ),
         ),
       ),
@@ -369,8 +397,8 @@ class _WaitingBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: c.tint7,
         borderRadius: BorderRadius.circular(12),
@@ -382,7 +410,7 @@ class _WaitingBar extends StatelessWidget {
           Expanded(
             child: Text(
               context.ls.waitingForConnection,
-              style: TextStyle(fontSize: 13, color: c.ink),
+              style: TextStyle(fontSize: 13, color: c.ink2),
             ),
           ),
         ],
@@ -418,7 +446,11 @@ class _SeekBarState extends State<_SeekBar> {
         );
         final elapsed = Duration(milliseconds: value.round());
         final remaining = total - elapsed;
-        final time = TextStyle(fontSize: 12, color: c.ink3);
+        final time = TextStyle(
+          fontSize: 12,
+          color: c.ink3,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
         return Column(
           children: [
             SliderTheme(
@@ -443,7 +475,7 @@ class _SeekBarState extends State<_SeekBar> {
                 },
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Directionality(
               textDirection: TextDirection.ltr,
               child: Row(
@@ -477,6 +509,7 @@ class _Controls extends StatelessWidget {
     final speed = audio.playbackSpeed;
     final speedText = '${_trim(speed)}×';
     final loop = player.loopMode;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
 
     Widget round({
       required Key key,
@@ -485,20 +518,29 @@ class _Controls extends StatelessWidget {
       required Widget child,
       VoidCallback? onTap,
       Color? fill,
+      List<BoxShadow>? shadow,
     }) => Semantics(
       button: true,
       enabled: onTap != null,
       label: label,
       excludeSemantics: true,
-      child: InkResponse(
-        key: key,
-        onTap: onTap,
-        radius: size / 2,
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: fill),
-          child: Center(child: child),
+      // `.cb[disabled]{opacity:.3}`
+      child: Opacity(
+        opacity: onTap == null ? 0.3 : 1,
+        child: InkResponse(
+          key: key,
+          onTap: onTap,
+          radius: size / 2,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: fill,
+              boxShadow: shadow,
+            ),
+            child: Center(child: child),
+          ),
         ),
       ),
     );
@@ -529,7 +571,7 @@ class _Controls extends StatelessWidget {
             });
           },
           child: Stack(
-            clipBehavior: Clip.none,
+            alignment: Alignment.center,
             children: [
               Icon(
                 ListeningIcons.repeat,
@@ -538,8 +580,8 @@ class _Controls extends StatelessWidget {
               ),
               if (loop == LoopMode.one)
                 PositionedDirectional(
-                  end: -8,
-                  top: -6,
+                  end: 5,
+                  top: 6,
                   child: Container(
                     width: 16,
                     height: 16,
@@ -553,7 +595,7 @@ class _Controls extends StatelessWidget {
                         textScaler: TextScaler.noScaling,
                         style: TextStyle(
                           fontSize: 10,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           color: c.onAccent,
                         ),
                       ),
@@ -577,10 +619,9 @@ class _Controls extends StatelessWidget {
                     }
                   }
                   : null,
-          child: Icon(
-            ListeningIcons.previous,
-            size: 26,
-            color: player.hasPrevious ? c.ink : c.ink3.withValues(alpha: 0.4),
+          child: Transform.flip(
+            flipX: rtl,
+            child: Icon(ListeningIcons.previous, size: 26, color: c.ink),
           ),
         ),
         StreamBuilder<PlayerState>(
@@ -594,6 +635,14 @@ class _Controls extends StatelessWidget {
               key: const Key('player_play_pause'),
               size: 56,
               fill: c.accent,
+              shadow: [
+                BoxShadow(
+                  color: c.accent,
+                  offset: const Offset(0, 6),
+                  blurRadius: 14,
+                  spreadRadius: -10,
+                ),
+              ],
               label:
                   buffering
                       ? ls.loading
@@ -604,15 +653,15 @@ class _Controls extends StatelessWidget {
               child:
                   buffering
                       ? SizedBox.square(
-                        dimension: 22,
+                        dimension: 20,
                         child: CircularProgressIndicator(
-                          strokeWidth: 2.4,
+                          strokeWidth: 2.5,
                           color: c.onAccent,
                         ),
                       )
                       : Icon(
                         playing ? ListeningIcons.pause : ListeningIcons.play,
-                        size: 18,
+                        size: 15,
                         color: c.onAccent,
                       ),
             );
@@ -623,10 +672,9 @@ class _Controls extends StatelessWidget {
           size: 52,
           label: ls.nextSurah,
           onTap: hasNext ? audio.seekToNextSafe : null,
-          child: Icon(
-            ListeningIcons.next,
-            size: 26,
-            color: hasNext ? c.ink : c.ink3.withValues(alpha: 0.4),
+          child: Transform.flip(
+            flipX: rtl,
+            child: Icon(ListeningIcons.next, size: 26, color: c.ink),
           ),
         ),
         round(
@@ -639,6 +687,8 @@ class _Controls extends StatelessWidget {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
+              letterSpacing: -0.15,
+              fontFeatures: const [FontFeature.tabularFigures()],
               color: speed == 1 ? c.ink2 : c.accent,
             ),
           ),
@@ -651,10 +701,14 @@ class _Controls extends StatelessWidget {
       v == v.roundToDouble() ? v.toStringAsFixed(0) : '$v';
 }
 
-/// The floating Player card above the navbar. Place it at the bottom of the
-/// Listening tab (the host decides the exact bottom offset).
+/// The floating mini player (prototype `.mini.card`). The Listening shell
+/// lays it over every screen, 4px above the navbar. It shows whenever a
+/// surah is loaded (playing or paused) and the full player is closed.
 class ListeningMiniPlayer extends StatelessWidget {
   const ListeningMiniPlayer({super.key});
+
+  /// `cubic-bezier(.16,1,.3,1)`.
+  static const Curve _out = Cubic(0.16, 1, 0.3, 1);
 
   @override
   Widget build(BuildContext context) {
@@ -662,22 +716,68 @@ class ListeningMiniPlayer extends StatelessWidget {
     final surah = audio.playingChapter;
     final reciter = audio.playingRecitor;
     return ValueListenableBuilder<bool>(
-      valueListenable: listeningPlayerOpen,
-      builder: (context, open, _) {
-        final visible = !open && surah != null && reciter != null;
-        return AnimatedSlide(
-          duration: ListeningTokens.medium,
-          offset: visible ? Offset.zero : const Offset(0, 0.45),
-          child: AnimatedOpacity(
-            duration: ListeningTokens.medium,
-            opacity: visible ? 1 : 0,
-            child:
-                visible
-                    ? _MiniCard(surah: surah, reciter: reciter)
-                    : const SizedBox(height: ListeningTokens.miniPlayerHeight),
+      valueListenable: listeningHidesNavbar,
+      builder:
+          (context, selecting, _) => ValueListenableBuilder<bool>(
+            valueListenable: listeningPlayerOpen,
+            builder: (context, open, _) {
+              final loaded = surah != null && reciter != null;
+              final visible = loaded && !open && !selecting;
+              // In: 460ms (opacity 300ms) after a 140ms pause. Out: 220ms
+              // (opacity 160ms), straight away.
+              final slide =
+                  visible
+                      ? const Duration(milliseconds: 600)
+                      : const Duration(milliseconds: 220);
+              final slideCurve =
+                  visible
+                      ? const Interval(140 / 600, 1, curve: _out)
+                      : Curves.ease;
+              return IgnorePointer(
+                ignoring: !visible,
+                child: ExcludeSemantics(
+                  excluding: !visible,
+                  child: AnimatedSlide(
+                    duration: slide,
+                    curve: slideCurve,
+                    offset:
+                        visible
+                            ? Offset.zero
+                            : const Offset(
+                              0,
+                              28 / ListeningTokens.miniPlayerHeight,
+                            ),
+                    child: AnimatedScale(
+                      duration: slide,
+                      curve: slideCurve,
+                      scale: visible ? 1 : 0.97,
+                      child: AnimatedOpacity(
+                        duration:
+                            visible
+                                ? const Duration(milliseconds: 440)
+                                : const Duration(milliseconds: 160),
+                        curve:
+                            visible
+                                ? const Interval(
+                                  140 / 440,
+                                  1,
+                                  curve: Curves.ease,
+                                )
+                                : Curves.ease,
+                        opacity: visible ? 1 : 0,
+                        child:
+                            loaded
+                                ? _MiniCard(surah: surah, reciter: reciter)
+                                : const SizedBox(
+                                  height: ListeningTokens.miniPlayerHeight,
+                                ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
-        );
-      },
     );
   }
 }
@@ -687,177 +787,360 @@ class _MiniCard extends StatelessWidget {
   final SurahModel surah;
   final Reciter reciter;
 
+  static const _purple = Color(0xFF490094);
+  static const _radius = BorderRadius.all(
+    Radius.circular(ListeningTokens.radiusMiniPlayer),
+  );
+
   @override
   Widget build(BuildContext context) {
     final audio = context.read<AudioPlayerProvider>();
     final player = audio.audioPlayer;
     final ls = context.ls;
+    final name = (surah.name ?? '').trim();
     const white = Colors.white;
-    const purple = Color(0xFF490094);
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: ListeningTokens.miniPlayerSideInset,
       ),
-      child: Container(
-        key: const Key('listening_mini_player'),
-        height: ListeningTokens.miniPlayerHeight,
-        decoration: BoxDecoration(
-          gradient: ListeningColors.miniPlayer,
-          borderRadius: BorderRadius.circular(ListeningTokens.radiusMiniPlayer),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x55490094),
-              blurRadius: 24,
-              offset: Offset(0, 10),
-              spreadRadius: -8,
-            ),
-          ],
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(
-              ListeningTokens.radiusMiniPlayer,
-            ),
-            onTap: () => showFullPlayer(context),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              child: StreamBuilder<PlayerState>(
-                stream: player.playerStateStream,
-                initialData: player.playerState,
-                builder: (context, snap) {
-                  final state = snap.data ?? player.playerState;
-                  final playing = state.playing;
-                  return Row(
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: white.withValues(alpha: 0.16),
-                            width: 2,
-                          ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: _SquarePhoto(reciter: reciter, size: 42),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              (surah.name ?? '').trim(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: white,
-                              ),
-                            ),
-                            ValueListenableBuilder<bool>(
-                              valueListenable: audio.waitingForNetwork,
-                              builder:
-                                  (context, waiting, _) =>
-                                      waiting
-                                          ? Row(
-                                            children: [
-                                              const Icon(
-                                                ListeningIcons.offline,
-                                                size: 12,
-                                                color: Color(0xFFFFD2CC),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Flexible(
-                                                child: Text(
-                                                  ls.waitingForConnection,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 13,
-                                                    color: Color(0xFFFFD2CC),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          )
-                                          : Text(
-                                            playing
-                                                ? reciter.reciterName
-                                                : '${reciter.reciterName} · ${ls.paused}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: white.withValues(
-                                                alpha: 0.74,
-                                              ),
-                                            ),
-                                          ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      ProgressPlayButton(
-                        key: const Key('mini_play_pause'),
-                        isPlaying: playing,
-                        isBuffering: _isBuffering(state),
-                        progress: context.listening.progress,
-                        size: 48,
-                        color: white,
-                        trackColor: white.withValues(alpha: 0.25),
-                        iconColor: purple,
-                        discColor: white,
-                        semanticLabel:
-                            _isBuffering(state)
-                                ? ls.loading
-                                : playing
-                                ? ls.pauseSurah((surah.name ?? '').trim())
-                                : ls.playSurah((surah.name ?? '').trim()),
-                        onPressed: () => playing ? audio.pause() : audio.play(),
-                      ),
-                      Semantics(
-                        button: true,
-                        label: playing ? ls.nextSurah : ls.closePlayer,
-                        excludeSemantics: true,
-                        child: InkResponse(
-                          key: const Key('mini_end_button'),
-                          radius: 22,
-                          onTap:
-                              playing
-                                  ? (player.hasNext
-                                      ? audio.seekToNextSafe
-                                      : null)
-                                  : audio.disposePlayer,
-                          child: SizedBox.square(
-                            dimension: 44,
-                            child: Icon(
-                              playing
-                                  ? ListeningIcons.next
-                                  : ListeningIcons.close,
-                              size: 20,
-                              color: white.withValues(
-                                alpha: !playing || player.hasNext ? 1 : 0.4,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+      child: Semantics(
+        button: true,
+        label: '$name, ${reciter.reciterName}',
+        child: Container(
+          key: const Key('listening_mini_player'),
+          height: ListeningTokens.miniPlayerHeight,
+          decoration: const BoxDecoration(
+            gradient: ListeningColors.miniPlayer,
+            borderRadius: _radius,
+            boxShadow: [
+              BoxShadow(
+                color: Color(0xBF490094),
+                offset: Offset(0, 18),
+                blurRadius: 34,
+                spreadRadius: -16,
               ),
+              BoxShadow(
+                color: Color(0x591C182B),
+                offset: Offset(0, 2),
+                blurRadius: 6,
+                spreadRadius: -2,
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: _radius,
+            child: Stack(
+              children: [
+                // Star pattern down the end edge, white at 7%.
+                const PositionedDirectional(
+                  top: 0,
+                  bottom: 0,
+                  end: -6,
+                  width: 44,
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: _StarColumnPainter()),
+                  ),
+                ),
+                // Inset highlight along the top edge.
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 1,
+                  child: ColoredBox(color: Color(0x24FFFFFF)),
+                ),
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    borderRadius: _radius,
+                    onTap: () => showFullPlayer(context),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 8,
+                        end: 6,
+                      ),
+                      child: StreamBuilder<PlayerState>(
+                        stream: player.playerStateStream,
+                        initialData: player.playerState,
+                        builder: (context, snap) {
+                          final state = snap.data ?? player.playerState;
+                          final playing = state.playing;
+                          final buffering = _isBuffering(state);
+                          return Row(
+                            children: [
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: white.withValues(alpha: 0.16),
+                                      spreadRadius: 2,
+                                    ),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: _SquarePhoto(
+                                    reciter: reciter,
+                                    size: 46,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: white,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 1),
+                                    _MiniSub(
+                                      reciter: reciter,
+                                      playing: playing,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              _MiniPlayButton(
+                                playing: playing,
+                                buffering: buffering,
+                                label:
+                                    buffering
+                                        ? ls.loading
+                                        : playing
+                                        ? ls.pauseSurah(name)
+                                        : ls.playSurah(name),
+                                onPressed:
+                                    () =>
+                                        playing ? audio.pause() : audio.play(),
+                              ),
+                              const SizedBox(width: 12),
+                              Semantics(
+                                button: true,
+                                label: playing ? ls.nextSurah : ls.closePlayer,
+                                excludeSemantics: true,
+                                child: InkResponse(
+                                  key: const Key('mini_end_button'),
+                                  radius: 22,
+                                  onTap:
+                                      playing
+                                          ? (player.hasNext
+                                              ? audio.seekToNextSafe
+                                              : () {})
+                                          : audio.disposePlayer,
+                                  child: SizedBox.square(
+                                    dimension: 44,
+                                    child: Icon(
+                                      playing
+                                          ? ListeningIcons.next
+                                          : ListeningIcons.close,
+                                      size: playing ? 20 : 14,
+                                      color: white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Reciter name (" · Paused" when paused), or "Waiting for connection".
+class _MiniSub extends StatelessWidget {
+  const _MiniSub({required this.reciter, required this.playing});
+  final Reciter reciter;
+  final bool playing;
+
+  @override
+  Widget build(BuildContext context) {
+    final ls = context.ls;
+    final audio = context.read<AudioPlayerProvider>();
+    return ValueListenableBuilder<bool>(
+      valueListenable: audio.waitingForNetwork,
+      builder: (context, waiting, _) {
+        if (waiting) {
+          const warn = Color(0xFFFFD2CC);
+          return Row(
+            children: [
+              const Icon(ListeningIcons.offline, size: 13, color: warn),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  ls.waitingForConnection,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: warn),
+                ),
+              ),
+            ],
+          );
+        }
+        return Text(
+          playing
+              ? reciter.reciterName
+              : '${reciter.reciterName} · ${ls.paused}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            color: Colors.white.withValues(alpha: 0.74),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 48px white disc with a purple play / pause glyph. While playing a thin
+/// ring (r 19, stroke 1.6) shows the progress; while loading a spinner
+/// replaces the glyph.
+class _MiniPlayButton extends StatelessWidget {
+  const _MiniPlayButton({
+    required this.playing,
+    required this.buffering,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final bool playing;
+  final bool buffering;
+  final String label;
+  final VoidCallback onPressed;
+
+  static const _purple = _MiniCard._purple;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: const Key('mini_play_pause'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: SizedBox.square(
+          dimension: 48,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(2),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                  ),
+                  child: SizedBox.expand(),
+                ),
+              ),
+              if (playing && !buffering)
+                // Circle of radius 19 inside the 48px box.
+                Padding(
+                  padding: const EdgeInsets.all(24 - 19 - 0.8),
+                  child: Transform.flip(
+                    flipX: rtl,
+                    child: RepaintBoundary(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: context.listening.progress,
+                        builder:
+                            (_, value, __) => CustomPaint(
+                              size: Size.infinite,
+                              painter: ProgressRingPainter(
+                                progress: value,
+                                color: _purple,
+                                trackColor: _purple.withValues(alpha: 0.25),
+                                strokeWidth: 1.6,
+                              ),
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (buffering)
+                const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: _purple,
+                  ),
+                )
+              else
+                Icon(
+                  playing ? ListeningIcons.pause : ListeningIcons.play,
+                  size: 16,
+                  color: _purple,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A column of 44px tiles, each an eight-pointed star with its diagonals,
+/// centred on the height (CSS `mask: … right -6px center / 44px repeat-y`).
+class _StarColumnPainter extends CustomPainter {
+  const _StarColumnPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const tile = 44.0;
+    final paint =
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = const Color(0x12FFFFFF);
+    final first = size.height / 2 - tile / 2;
+    for (
+      var y = first - tile * ((first / tile).ceil());
+      y < size.height;
+      y += tile
+    ) {
+      final c = Offset(tile / 2, y + tile / 2);
+      const h = 9.0;
+      canvas.drawRect(
+        Rect.fromCenter(center: c, width: 2 * h, height: 2 * h),
+        paint,
+      );
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(math.pi / 4);
+      canvas.drawRect(
+        Rect.fromCenter(center: Offset.zero, width: 2 * h, height: 2 * h),
+        paint,
+      );
+      canvas.restore();
+      canvas.drawLine(Offset(0, y), Offset(tile, y + tile), paint);
+      canvas.drawLine(Offset(tile, y), Offset(0, y + tile), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StarColumnPainter old) => false;
 }
 
 class _SquarePhoto extends StatelessWidget {

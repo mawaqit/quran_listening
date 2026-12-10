@@ -16,7 +16,6 @@ import '../design/listening_icons.dart';
 import '../design/listening_tokens.dart';
 import 'actions.dart';
 import 'common.dart';
-import 'reciters_index.dart';
 import 'sheets.dart';
 import 'tiles.dart';
 
@@ -80,10 +79,11 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         _selected!.isEmpty
             ? all
             : all.where((r) => _selected!.contains(r.key)).toList();
+    // Selection always asks "Delete n surahs?" (prototype `delall`, sel).
     final ok = await showDeleteConfirm(
       context,
       count: targets.length,
-      all: targets.length == all.length,
+      all: false,
     );
     if (!ok || !mounted) return;
     final deleted = await context.listening.deleteDownloads(
@@ -109,7 +109,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final q = _query.text;
     final shown = all.where((r) => surahMatches(r.surah, q)).toList();
     final selected = _selected ?? const <String>{};
-    final everything = all.isNotEmpty && selected.length == all.length;
+    // Select all works on what the search shows.
+    final everything =
+        shown.isNotEmpty && shown.every((r) => selected.contains(r.key));
 
     final bar =
         _selecting
@@ -130,33 +132,36 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 label: everything ? ls.deselectAll : ls.selectAll,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
+                padding: 10,
                 onPressed:
                     () => setState(
                       () =>
                           _selected =
                               everything
                                   ? <String>{}
-                                  : all.map((r) => r.key).toSet(),
+                                  : shown.map((r) => r.key).toSet(),
                     ),
               ),
             )
             : ListeningScreenBar(
               title: ls.downloads,
               trailing:
-                  all.isEmpty
+                  shown.isEmpty
                       ? null
                       : ListeningTextButton(
                         key: const Key('downloads_select'),
                         label: ls.select,
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
+                        padding: 10,
                         onPressed: () => _setSelecting(<String>{}),
                       ),
             );
 
     Widget body;
     if (all.isEmpty) {
-      body = Center(
+      body = Align(
+        alignment: Alignment.topCenter,
         child: SingleChildScrollView(
           child: ListeningEmptyState(
             icon: ListeningIcons.download,
@@ -165,14 +170,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             action: ListeningPillButton(
               key: const Key('downloads_browse'),
               label: ls.browseReciters,
-              onPressed: () {
-                final nav = Navigator.of(context);
-                nav.pushReplacement(
-                  MaterialPageRoute(
-                    builder: (_) => const RecitersIndexScreen(),
-                  ),
-                );
-              },
+              // Back to where Downloads was opened (`data-act="pop"`).
+              onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
         ),
@@ -224,6 +223,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        extendBody: true,
         body: SafeArea(
           bottom: false,
           child: Column(
@@ -243,8 +243,20 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         ),
         bottomNavigationBar:
             _selecting
+                // `.selbar`: over the list, fading up from the page colour.
                 ? Container(
-                  color: Theme.of(context).colorScheme.surface,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [
+                        ListeningColors.of(context).bg,
+                        ListeningColors.of(context).bg,
+                        ListeningColors.of(context).bg.withValues(alpha: 0),
+                      ],
+                      stops: const [0, 0.7, 1],
+                    ),
+                  ),
                   padding: EdgeInsets.fromLTRB(
                     16,
                     12,

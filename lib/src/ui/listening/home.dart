@@ -85,6 +85,9 @@ class _ListeningHomeState extends State<ListeningHome> {
     context.watch<DownloadController>();
     final downloads = controller.downloads;
     final favIds = context.watch<FavoriteReciter>().favoriteReciterUuids;
+    final miniShown = context.select<AudioPlayerProvider, bool>(
+      (a) => a.playingChapter != null && a.playingRecitor != null,
+    );
     final loading = reciters.isEmpty && recitersProvider.isLoading && !offline;
     final failed = reciters.isEmpty && recitersProvider.isError;
 
@@ -131,13 +134,7 @@ class _ListeningHomeState extends State<ListeningHome> {
                         : ls.recentlyPlayed,
               ),
             )
-            ..add(
-              _ReciterShelf(
-                groups: shelf,
-                showFavouriteBadge: favourites.isEmpty,
-                favIds: favIds,
-              ),
-            );
+            ..add(_ReciterShelf(groups: shelf));
         }
         final suggested = controller.suggested(
           reciters,
@@ -190,7 +187,12 @@ class _ListeningHomeState extends State<ListeningHome> {
           },
           child: ListView(
             key: const Key('listening_home_list'),
-            padding: EdgeInsets.only(top: top, bottom: widget.bottomInset + 24),
+            // Foot spacer: 86px over the navbar, 168px while the mini
+            // player shows.
+            padding: EdgeInsets.only(
+              top: top,
+              bottom: widget.bottomInset + (miniShown ? 90 : 8),
+            ),
             children: children,
           ),
         ),
@@ -236,14 +238,14 @@ class _OfflineStrip extends StatelessWidget {
     return Container(
       key: const Key('listening_offline_strip'),
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: c.tint7,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
-          Icon(ListeningIcons.offline, size: 18, color: c.bad),
+          Icon(ListeningIcons.offline, size: 20, color: c.accent),
           const SizedBox(width: 10),
           Expanded(
             child: Text.rich(
@@ -256,7 +258,7 @@ class _OfflineStrip extends StatelessWidget {
                   TextSpan(text: ' ${ls.offlineSub}'),
                 ],
               ),
-              style: TextStyle(fontSize: 13, color: c.ink),
+              style: TextStyle(fontSize: 14, height: 1.4, color: c.ink),
             ),
           ),
         ],
@@ -386,7 +388,7 @@ class _ContinueCard extends StatelessWidget {
                       child: ListeningEqualiser(
                         playing: true,
                         color: c.folioOnAccent,
-                        size: 14,
+                        size: 16,
                       ),
                     )
                     : null,
@@ -466,9 +468,13 @@ class _FolioCard extends StatelessWidget {
                     const SizedBox(width: 12),
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 14),
+                      // 32px glyph at line-height 1 with -4px block margins:
+                      // it takes 24px of the row.
                       child: SizedBox(
                         width: 40,
-                        child: Center(
+                        height: 24,
+                        child: OverflowBox(
+                          maxHeight: 64,
                           child: SurahGlyph(
                             surahId: surahId,
                             size: 32,
@@ -587,20 +593,12 @@ class _FolioDisc extends StatelessWidget {
 
 /// Horizontal row of reciter avatars.
 class _ReciterShelf extends StatelessWidget {
-  const _ReciterShelf({
-    required this.groups,
-    this.showFavouriteBadge = false,
-    this.favIds = const [],
-  });
+  const _ReciterShelf({required this.groups});
 
   final List<ReciterGroup> groups;
-  final bool showFavouriteBadge;
-  final List<String> favIds;
 
   @override
   Widget build(BuildContext context) {
-    final audio = context.watch<AudioPlayerProvider>();
-    final playingId = audio.playingRecitor?.mainReciterId;
     // Photo (60) + gap (8) + two lines of name, which grow with text size,
     // + 2px above and below.
     final nameHeight = MediaQuery.textScalerOf(context).scale(12) * 1.3 * 2;
@@ -612,15 +610,11 @@ class _ReciterShelf extends StatelessWidget {
         itemCount: groups.length,
         separatorBuilder: (_, __) => const SizedBox(width: 14),
         itemBuilder: (context, i) {
+          // The prototype's home avatars (`rav`) are a photo and a name:
+          // no playing highlight and no favourite badge.
           final g = groups[i];
-          final current = playingId != null && playingId == g.mainReciterId;
           return ListeningReciterAvatar(
             group: g,
-            isCurrent: current,
-            isPlaying: current && audio.isPlaying,
-            showFavouriteBadge:
-                showFavouriteBadge &&
-                g.recitations.any((r) => favIds.contains('${r.id}')),
             onTap: () => openReciter(context, g),
           );
         },
@@ -828,7 +822,7 @@ class _DownloadedCard extends StatelessWidget {
                             ? ListeningEqualiser(
                               playing: playing,
                               color: c.accent,
-                              size: 16,
+                              size: 12,
                             )
                             : SurahGlyph(
                               surahId: surah.id,
@@ -852,6 +846,7 @@ class _DownloadedCard extends StatelessWidget {
                           color: current ? c.accent : c.ink,
                         ),
                       ),
+                      const SizedBox(height: 1),
                       Text(
                         reciter.reciterName,
                         maxLines: 1,
@@ -877,47 +872,87 @@ class _RecitersError extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
     final ls = context.ls;
-    return Container(
-      key: const Key('listening_reciters_error'),
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: c.tint22),
-      ),
-      child: Column(
-        children: [
-          Text(
-            ls.recitersError,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: c.ink,
-            ),
+    // `.errcard`: a row with a dashed 1.5px `tint-3` edge, text, then Retry.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: CustomPaint(
+        key: const Key('listening_reciters_error'),
+        painter: _DashedBorder(color: c.tint22, radius: 16, width: 1.5),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${ls.recitersError}\n',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: c.ink,
+                        ),
+                      ),
+                      TextSpan(text: ls.recitersErrorSub),
+                    ],
+                  ),
+                  style: TextStyle(fontSize: 14, height: 1.4, color: c.ink3),
+                ),
+              ),
+              const SizedBox(width: 12),
+              ListeningPillButton(
+                key: const Key('listening_retry'),
+                label: ls.retry,
+                icon: ListeningIcons.refresh,
+                onPressed: () async {
+                  await context.listening.connectivity.refresh();
+                  if (context.mounted) {
+                    await context.read<RecitorsProvider>().getReciters(context);
+                  }
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            ls.recitersErrorSub,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: c.ink3),
-          ),
-          const SizedBox(height: 12),
-          ListeningPillButton(
-            key: const Key('listening_retry'),
-            label: ls.retry,
-            icon: ListeningIcons.refresh,
-            onPressed: () async {
-              await context.listening.connectivity.refresh();
-              if (context.mounted) {
-                await context.read<RecitorsProvider>().getReciters(context);
-              }
-            },
-          ),
-        ],
+        ),
       ),
     );
   }
+}
+
+/// CSS `border: dashed` around a rounded rectangle.
+class _DashedBorder extends CustomPainter {
+  const _DashedBorder({
+    required this.color,
+    required this.radius,
+    required this.width,
+  });
+
+  final Color color;
+  final double radius;
+  final double width;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint =
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width;
+    final rect = (Offset.zero & size).deflate(width / 2);
+    final path =
+        Path()
+          ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+    final dash = width * 3;
+    for (final metric in path.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += dash * 2) {
+        canvas.drawPath(metric.extractPath(d, d + dash), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) =>
+      old.color != color || old.radius != radius || old.width != width;
 }
 
 class _HomeSkeleton extends StatelessWidget {
@@ -926,6 +961,37 @@ class _HomeSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
+    // Prototype `skeleton()`.
+    Widget tile() => Container(
+      height: 112,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.raise,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListeningSkeleton(width: 28, height: 24, radius: 8),
+          Center(child: ListeningSkeleton(width: 64, height: 26)),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FractionallySizedBox(
+                widthFactor: 0.7,
+                child: ListeningSkeleton(height: 14),
+              ),
+              SizedBox(height: 8),
+              FractionallySizedBox(
+                widthFactor: 0.5,
+                child: ListeningSkeleton(height: 10, radius: 6),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
     return Semantics(
       label: context.ls.loading,
       child: ExcludeSemantics(
@@ -956,7 +1022,7 @@ class _HomeSkeleton extends StatelessWidget {
                                 widthFactor: 0.6,
                                 child: ListeningSkeleton(height: 18),
                               ),
-                              SizedBox(height: 8),
+                              SizedBox(height: 10),
                               FractionallySizedBox(
                                 widthFactor: 0.8,
                                 child: ListeningSkeleton(height: 12),
@@ -964,53 +1030,67 @@ class _HomeSkeleton extends StatelessWidget {
                             ],
                           ),
                         ),
+                        SizedBox(width: 14),
                         ListeningSkeleton(width: 56, height: 56, circle: true),
                       ],
                     ),
-                    SizedBox(height: 14),
-                    ListeningSkeleton(height: 4),
+                    SizedBox(height: 16),
+                    ListeningSkeleton(height: 4, radius: 2),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               const ListeningSkeleton(width: 110, height: 18),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  for (var i = 0; i < 4; i++) ...[
-                    const Padding(
-                      padding: EdgeInsetsDirectional.only(end: 16),
-                      child: Column(
-                        children: [
-                          ListeningSkeleton(
-                            width: 60,
-                            height: 60,
-                            circle: true,
+              const SizedBox(height: 16),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const NeverScrollableScrollPhysics(),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < 5; i++)
+                      const Padding(
+                        padding: EdgeInsetsDirectional.only(end: 10),
+                        child: SizedBox(
+                          width: 72,
+                          child: Column(
+                            children: [
+                              ListeningSkeleton(
+                                width: 72,
+                                height: 72,
+                                circle: true,
+                              ),
+                              SizedBox(height: 8),
+                              ListeningSkeleton(
+                                width: 60,
+                                height: 10,
+                                radius: 6,
+                              ),
+                            ],
                           ),
-                          SizedBox(height: 8),
-                          ListeningSkeleton(width: 52, height: 10),
-                        ],
+                        ),
                       ),
-                    ),
                   ],
-                ],
+                ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               const ListeningSkeleton(width: 90, height: 18),
               const SizedBox(height: 8),
               const ListeningSkeleton(width: 160, height: 12),
-              const SizedBox(height: 12),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 1.5,
-                children: List.generate(
-                  4,
-                  (_) => const ListeningSkeleton(height: 112, radius: 16),
-                ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(child: tile()),
+                  const SizedBox(width: 10),
+                  Expanded(child: tile()),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: tile()),
+                  const SizedBox(width: 10),
+                  Expanded(child: tile()),
+                ],
               ),
             ],
           ),

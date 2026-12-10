@@ -1,4 +1,4 @@
-import 'dart:ui' as ui;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -157,7 +157,8 @@ class _ReciterPageState extends State<ReciterPage> {
       backgroundColor: Colors.transparent,
       body: Stack(
         children: [
-          _BlurredBackdrop(mainReciterId: widget.group.mainReciterId),
+          // No backdrop of its own: the app's glow and calligraphy show
+          // through, as on the home (`app-bg` + `app-pat`).
           SafeArea(
             bottom: false,
             child: Column(
@@ -207,39 +208,50 @@ class _ReciterPageState extends State<ReciterPage> {
                           : const SizedBox(width: double.infinity),
                 ),
                 Expanded(
-                  child: CustomScrollView(
-                    controller: _scroll,
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: _ExpandedHeader(
-                          group: widget.group,
-                          recitation: _recitation,
-                          actions: actions,
-                        ),
-                      ),
-                      SliverPersistentHeader(
-                        pinned: true,
-                        delegate: _SearchDelegate(
-                          color: Theme.of(context).colorScheme.surface,
-                          child: ListeningSearchBar(
-                            key: const Key('reciter_surah_search'),
-                            controller: _query,
-                            hint: context.ls.searchSurah,
-                            margin: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            onChanged: (_) => setState(() {}),
+                  // `#rScroll{mask-image:linear-gradient(transparent 0,
+                  // #000 18px)}`: the list fades in under the header.
+                  child: ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback:
+                        (rect) => LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: const [Color(0x00000000), Color(0xFF000000)],
+                          stops: [0, 18 / rect.height],
+                        ).createShader(rect),
+                    child: CustomScrollView(
+                      controller: _scroll,
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: _ExpandedHeader(
+                            group: widget.group,
+                            recitation: _recitation,
+                            actions: actions,
                           ),
                         ),
-                      ),
-                      ..._list(context, surahs, recorded),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: 120 + MediaQuery.paddingOf(context).bottom,
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: _SearchDelegate(
+                            child: ListeningSearchBar(
+                              key: const Key('reciter_surah_search'),
+                              controller: _query,
+                              hint: context.ls.searchSurah,
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                        ..._list(context, surahs, recorded),
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: 120 + MediaQuery.paddingOf(context).bottom,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -285,8 +297,10 @@ class _ReciterPageState extends State<ReciterPage> {
               for (final id in _recitation.missingSurahIds)
                 if (surahById(all, id) case final s? when surahMatches(s, q)) s,
             ];
+    // Under a search the card shows only when no recorded surah matches.
     final showMissing =
-        _recitation.hasMissingSurahs && (q.isEmpty || missingHits.isNotEmpty);
+        _recitation.hasMissingSurahs &&
+        (q.isEmpty || (hits.isEmpty && missingHits.isNotEmpty));
     if (hits.isEmpty && !showMissing) {
       return [
         SliverToBoxAdapter(
@@ -300,7 +314,7 @@ class _ReciterPageState extends State<ReciterPage> {
     final audio = context.watch<AudioPlayerProvider>();
     return [
       SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
         sliver: SliverList.separated(
           itemCount: hits.length,
           separatorBuilder: (_, __) => const SizedBox(height: 8),
@@ -308,6 +322,7 @@ class _ReciterPageState extends State<ReciterPage> {
             final s = hits[i];
             final current = isCurrentTrack(audio, _recitation, s.id);
             return ListeningSurahTile(
+              reciterPage: true,
               key: Key('reciter_surah_${s.id}'),
               surah: s,
               subtitle: ls.versesCount(surahVerseCount(s.id)),
@@ -323,7 +338,7 @@ class _ReciterPageState extends State<ReciterPage> {
       ),
       if (showMissing)
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
           sliver: SliverToBoxAdapter(
             child: MissingSurahsCard(
               reciter: _recitation,
@@ -336,10 +351,10 @@ class _ReciterPageState extends State<ReciterPage> {
   }
 }
 
+/// The pinned surah search (`.rp-pin`): no fill of its own.
 class _SearchDelegate extends SliverPersistentHeaderDelegate {
-  _SearchDelegate({required this.child, required this.color});
+  _SearchDelegate({required this.child});
   final Widget child;
-  final Color color;
 
   @override
   double get minExtent => 68;
@@ -348,48 +363,10 @@ class _SearchDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
-      ColoredBox(color: overlaps ? color : Colors.transparent, child: child);
+      child;
 
   @override
-  bool shouldRebuild(_SearchDelegate old) =>
-      old.child != child || old.color != color;
-}
-
-class _BlurredBackdrop extends StatelessWidget {
-  const _BlurredBackdrop({required this.mainReciterId});
-  final int? mainReciterId;
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 280,
-      child: IgnorePointer(
-        child: ShaderMask(
-          shaderCallback:
-              (rect) => const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.white, Colors.transparent],
-              ).createShader(rect),
-          blendMode: BlendMode.dstIn,
-          child: Opacity(
-            opacity: 0.5,
-            child: ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: ReciterPhoto(
-                mainReciterId: mainReciterId,
-                size: 280,
-                square: true,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  bool shouldRebuild(_SearchDelegate old) => old.child != child;
 }
 
 /// Recitation chip, Download all and the bulk progress, in both header
@@ -435,11 +412,10 @@ class _ExpandedHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
-    final ls = context.ls;
+    // With several recitations the chip names the recitation, so the line
+    // under the name is hidden (`.rp-mosline{display:none}`).
     final sub =
-        group.hasSeveralRecitations
-            ? recitationShortLabel(recitation)
-            : recitationLongLabel(recitation);
+        group.hasSeveralRecitations ? '' : recitationLongLabel(recitation);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 18),
       child: Column(
@@ -451,7 +427,7 @@ class _ExpandedHeader extends StatelessWidget {
               color: c.raise,
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x40000000),
+                  color: Color(0x8C1E0A3C),
                   blurRadius: 30,
                   offset: Offset(0, 12),
                   spreadRadius: -14,
@@ -468,6 +444,8 @@ class _ExpandedHeader extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 24,
+                height: 1.2,
+                letterSpacing: -0.24,
                 fontWeight: FontWeight.w700,
                 color: c.ink,
               ),
@@ -482,58 +460,96 @@ class _ExpandedHeader extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 16),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                if (group.hasSeveralRecitations)
-                  _HeaderPill(
-                    key: const Key('reciter_recitation_chip'),
-                    label: ls.changeRecitation(
-                      recitationShortLabel(recitation),
-                    ),
-                    onTap: actions.onRecitation,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          recitationShortLabel(recitation),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(ListeningIcons.arrowDown, size: 18, color: c.accent),
-                    ],
-                  ),
-                if (actions.bulkRunning)
-                  _BulkPill(actions: actions)
-                else if (!actions.allSaved && actions.total > 0)
-                  _HeaderPill(
-                    key: const Key('reciter_download_all'),
-                    label: ls.downloadAll,
-                    onTap: actions.onDownloadAll,
-                    children: [
-                      Icon(ListeningIcons.download, size: 17, color: c.accent),
-                      const SizedBox(width: 6),
-                      Text(ls.downloadAll),
-                      if (actions.have > 0) ...[
-                        const SizedBox(width: 6),
-                        Text(
-                          '${actions.have}/${actions.total}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: c.ink3,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-              ],
+          _ActionsRow(group: group, recitation: recitation, actions: actions),
+        ],
+      ),
+    );
+  }
+}
+
+/// The recitation chip and Download all (or the bulk progress). Two pills
+/// share a row up to 360 wide (`flex:1`, padding 14); one alone sizes to
+/// its content with padding 20 (`.rp-acts>:only-child`).
+class _ActionsRow extends StatelessWidget {
+  const _ActionsRow({
+    required this.group,
+    required this.recitation,
+    required this.actions,
+  });
+
+  final ReciterGroup group;
+  final Reciter recitation;
+  final _HeaderActions actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ListeningColors.of(context);
+    final ls = context.ls;
+    final chip = group.hasSeveralRecitations;
+    final download =
+        actions.bulkRunning || (!actions.allSaved && actions.total > 0);
+    final two = chip && download;
+    final pad = two ? 14.0 : 20.0;
+    final pills = <Widget>[
+      if (chip)
+        _HeaderPill(
+          key: const Key('reciter_recitation_chip'),
+          label: ls.changeRecitation(recitationShortLabel(recitation)),
+          onTap: actions.onRecitation,
+          padding: pad,
+          children: [
+            Flexible(
+              child: Text(
+                recitationShortLabel(recitation),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            Icon(ListeningIcons.arrowDown, size: 18, color: c.accent),
+          ],
+        ),
+      if (actions.bulkRunning)
+        _BulkPill(actions: actions, stretch: two)
+      else if (download)
+        _HeaderPill(
+          key: const Key('reciter_download_all'),
+          label: ls.downloadAll,
+          onTap: actions.onDownloadAll,
+          padding: pad,
+          children: [
+            Flexible(
+              child: Text(ls.downloadAll, overflow: TextOverflow.ellipsis),
+            ),
+            if (actions.have > 0) ...[
+              const SizedBox(width: 8),
+              Text(
+                '${actions.have}/${actions.total}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: c.ink3,
+                ),
+              ),
+            ],
+            const SizedBox(width: 8),
+            Icon(ListeningIcons.download, size: 18, color: c.accent),
+          ],
+        ),
+    ];
+    if (pills.isEmpty) return const SizedBox.shrink();
+    if (!two) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: pills.single,
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360),
+      child: Row(
+        children: [
+          Expanded(child: pills[0]),
+          const SizedBox(width: 8),
+          Expanded(child: pills[1]),
         ],
       ),
     );
@@ -546,11 +562,13 @@ class _HeaderPill extends StatelessWidget {
     required this.label,
     required this.onTap,
     required this.children,
+    this.padding = 20,
   });
 
   final String label;
   final VoidCallback onTap;
   final List<Widget> children;
+  final double padding;
 
   @override
   Widget build(BuildContext context) {
@@ -567,14 +585,18 @@ class _HeaderPill extends StatelessWidget {
           onTap: onTap,
           child: Container(
             height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: EdgeInsets.symmetric(horizontal: padding),
             child: DefaultTextStyle.merge(
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: c.accent,
+                color: c.ink,
               ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: children),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: children,
+              ),
             ),
           ),
         ),
@@ -584,8 +606,9 @@ class _HeaderPill extends StatelessWidget {
 }
 
 class _BulkPill extends StatelessWidget {
-  const _BulkPill({required this.actions});
+  const _BulkPill({required this.actions, this.stretch = false});
   final _HeaderActions actions;
+  final bool stretch;
 
   @override
   Widget build(BuildContext context) {
@@ -596,6 +619,7 @@ class _BulkPill extends StatelessWidget {
     return Container(
       key: const Key('reciter_bulk_progress'),
       height: 40,
+      constraints: BoxConstraints(minWidth: stretch ? 0 : 168),
       clipBehavior: Clip.antiAlias,
       decoration: ShapeDecoration(
         color: c.tint12,
@@ -611,9 +635,12 @@ class _BulkPill extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
+            // `padding-inline: 20px 8px; gap: 8px` (the 28px disc sits in a
+            // 40px tap box, hence end 2 and gap 2).
+            padding: const EdgeInsetsDirectional.only(start: 20, end: 2),
             child: Row(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Semantics(
                   label: context.ls.downloadingPercent((pct * 100).round()),
@@ -623,7 +650,10 @@ class _BulkPill extends StatelessWidget {
                       children: [
                         TextSpan(
                           text: '$done',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
                         ),
                         TextSpan(text: '/$total'),
                       ],
@@ -631,11 +661,11 @@ class _BulkPill extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
-                      color: c.accent,
+                      color: c.ink2,
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 2),
                 _CancelDisc(onTap: actions.onCancelBulk),
               ],
             ),
@@ -667,11 +697,8 @@ class _CancelDisc extends StatelessWidget {
             child: Container(
               width: 28,
               height: 28,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Theme.of(context).colorScheme.surface,
-              ),
-              child: Icon(ListeningIcons.close, size: 12, color: c.ink),
+              decoration: BoxDecoration(shape: BoxShape.circle, color: c.bg),
+              child: Icon(ListeningIcons.close, size: 9, color: c.ink2),
             ),
           ),
         ),
@@ -708,20 +735,41 @@ class _CompactHeader extends StatelessWidget {
         excludeSemantics: true,
         child: InkResponse(
           onTap: actions.onCancelBulk,
-          child: SizedBox.square(
-            dimension: 44,
+          child: SizedBox(
+            height: 44,
             child: Center(
-              child: SizedBox.square(
-                dimension: 26,
-                child: CustomPaint(
-                  painter: ProgressRingPainter(
-                    progress: total == 0 ? 0 : done / total,
-                    color: c.accent,
-                    trackColor: c.tint22,
-                    strokeWidth: 2.4,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // `.bulk-ring` (26px ring in a 36px box), then the 28px
+                  // cancel disc, 4px apart.
+                  SizedBox.square(
+                    dimension: 36,
+                    child: Center(
+                      child: SizedBox.square(
+                        dimension: 26,
+                        child: CustomPaint(
+                          painter: ProgressRingPainter(
+                            progress: total == 0 ? 0 : done / total,
+                            color: c.accent,
+                            trackColor: c.tint22,
+                            strokeWidth: 2.4,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Icon(ListeningIcons.close, size: 10, color: c.accent),
-                ),
+                  const SizedBox(width: 4),
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: c.bg,
+                    ),
+                    child: Icon(ListeningIcons.close, size: 9, color: c.ink2),
+                  ),
+                ],
               ),
             ),
           ),
@@ -745,56 +793,92 @@ class _CompactHeader extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: c.tint12,
                 ),
-                child: Icon(ListeningIcons.download, size: 17, color: c.accent),
+                child: Icon(ListeningIcons.download, size: 16, color: c.accent),
               ),
             ),
           ),
         ),
       );
     }
+    // `.rp-head.compact`: `--glass` over an 18px blur, a `tint-2` edge and
+    // a soft shadow.
+    final radius = BorderRadius.circular(18);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: GlassSurface(
-        borderRadius: BorderRadius.circular(18),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: c.tint12),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                children: [
-                  ReciterPhoto(mainReciterId: group.mainReciterId, size: 44),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          group.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
-                          ),
-                        ),
-                        Text(
-                          recitationShortLabel(recitation),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, color: c.ink3),
-                        ),
-                      ],
-                    ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x801E0A3C),
+              offset: Offset(0, 8),
+              blurRadius: 20,
+              spreadRadius: -16,
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Material(
+              color: c.glass,
+              shape: RoundedRectangleBorder(
+                borderRadius: radius,
+                side: BorderSide(color: c.tint12),
+              ),
+              child: InkWell(
+                borderRadius: radius,
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
                   ),
-                  if (end != null) end,
-                ],
+                  child: Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(color: c.hair, spreadRadius: 1),
+                          ],
+                        ),
+                        child: ReciterPhoto(
+                          mainReciterId: group.mainReciterId,
+                          size: 44,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              group.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: c.ink,
+                              ),
+                            ),
+                            Text(
+                              group.hasSeveralRecitations
+                                  ? recitationShortLabel(recitation)
+                                  : recitationLongLabel(recitation),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: c.ink3),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (end != null) end,
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -890,12 +974,20 @@ class MissingSurahsCard extends StatelessWidget {
                       title,
                       style: TextStyle(
                         fontSize: 16,
+                        height: 1.3,
                         fontWeight: FontWeight.w700,
                         color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(sub, style: TextStyle(fontSize: 13, color: c.ink3)),
+                    Text(
+                      sub,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: c.ink3,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -904,7 +996,7 @@ class MissingSurahsCard extends StatelessWidget {
                   border: Border(top: BorderSide(color: c.tint12)),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 10, 10),
                   child: Row(
                     children: [
                       if (faces.isNotEmpty)
@@ -918,7 +1010,7 @@ class MissingSurahsCard extends StatelessWidget {
                         height: 36,
                         padding: const EdgeInsetsDirectional.only(
                           start: 14,
-                          end: 8,
+                          end: 10,
                         ),
                         decoration: ShapeDecoration(
                           color: c.accent,
@@ -935,7 +1027,7 @@ class MissingSurahsCard extends StatelessWidget {
                                 color: c.onAccent,
                               ),
                             ),
-                            const SizedBox(width: 2),
+                            const SizedBox(width: 4),
                             Icon(
                               ListeningIcons.forward,
                               size: 16,

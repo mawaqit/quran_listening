@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../../../generated/assets.dart';
 import '../../core/api/quran_api.dart';
-import '../../extensions/theme_extension.dart';
 import 'listening_tokens.dart';
 
 /// Round reciter photo from the CDN, with the default avatar while loading,
@@ -98,52 +97,48 @@ class ReciterAvatarStack extends StatelessWidget {
     final step = size * 0.7;
     final count = shown.length + (rest > 0 ? 1 : 0);
     if (count == 0) return const SizedBox.shrink();
-    final surface = context.colorScheme.surface;
-    Widget outlined(Widget child, {Color? border, double width = 2}) =>
-        Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: border ?? surface, width: width),
-          ),
-          child: child,
-        );
     final colors = ListeningColors.of(context);
+    // `.stack img{box-shadow:0 0 0 2px var(--raise)}`: a ring outside the
+    // 28px photo.
+    BoxDecoration ring() => BoxDecoration(
+      shape: BoxShape.circle,
+      boxShadow: [BoxShadow(color: colors.raise, spreadRadius: 2)],
+    );
     return SizedBox(
       width: size + step * (count - 1),
       height: size,
       child: Stack(
+        clipBehavior: Clip.none,
         children: [
           for (var i = 0; i < shown.length; i++)
             PositionedDirectional(
               start: step * i,
-              child: outlined(
-                ReciterPhoto(mainReciterId: shown[i], size: size - 4),
+              child: DecoratedBox(
+                decoration: ring(),
+                child: ReciterPhoto(mainReciterId: shown[i], size: size),
               ),
             ),
           if (rest > 0)
             PositionedDirectional(
               start: step * shown.length,
-              child: outlined(
-                Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color.alphaBlend(colors.tint12, surface),
-                  ),
-                  child: Text(
-                    '+$rest',
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      fontSize: size * 0.36,
-                      fontWeight: FontWeight.w700,
-                      color: colors.accent,
-                    ),
+              child: Container(
+                width: size,
+                height: size,
+                alignment: Alignment.center,
+                decoration: ring().copyWith(color: colors.raise2),
+                foregroundDecoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.tint22),
+                ),
+                child: Text(
+                  '+$rest',
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink2,
                   ),
                 ),
-                border: colors.tint22,
-                width: 1,
               ),
             ),
         ],

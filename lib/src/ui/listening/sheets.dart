@@ -116,12 +116,20 @@ class _MissingSheetState extends State<_MissingSheet> {
     if (started && host.mounted) await showFullPlayer(host);
   }
 
+  /// The sheet fits its content and goes full height while searching
+  /// (`.sheet.full`).
+  bool get _full =>
+      (_surah == null ? _listQuery : _reciterQuery).text.trim().isNotEmpty;
+
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: _sheetHeight(context),
-      child: _surah == null ? _step1(context) : _step2(context, _surah!),
-    );
+    final child = _surah == null ? _step1(context) : _step2(context, _surah!);
+    return _full
+        ? SizedBox(height: _sheetHeight(context), child: child)
+        : ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: _sheetHeight(context)),
+          child: child,
+        );
   }
 
   Widget _step1(BuildContext context) {
@@ -139,6 +147,7 @@ class _MissingSheetState extends State<_MissingSheet> {
     final q = _listQuery.text;
     final shown = missing.where((s) => surahMatches(s, q)).toList();
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         ListeningSheetHeader(
           title: ls.missingSheetTitle,
@@ -153,10 +162,11 @@ class _MissingSheetState extends State<_MissingSheet> {
         ListeningSearchBar(
           controller: _listQuery,
           hint: ls.searchSurah,
+          margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 12),
-        Expanded(
+        Flexible(
           child:
               shown.isEmpty
                   ? ListeningNoHit(
@@ -164,6 +174,7 @@ class _MissingSheetState extends State<_MissingSheet> {
                     sub: ls.noSurahMatchesSub,
                   )
                   : ListView.separated(
+                    shrinkWrap: !_full,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     itemCount: shown.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
@@ -224,6 +235,7 @@ class _MissingSheetState extends State<_MissingSheet> {
                 .where((r) => reciterNameMatches(r.reciterName, q, loose: true))
                 .toList();
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         ListeningSheetHeader(
           title: surahTitle(surah),
@@ -239,10 +251,11 @@ class _MissingSheetState extends State<_MissingSheet> {
         ListeningSearchBar(
           controller: _reciterQuery,
           hint: ls.searchReciters,
+          margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 12),
-        Expanded(
+        Flexible(
           child:
               list.isEmpty
                   ? ListeningNoHit(
@@ -250,6 +263,7 @@ class _MissingSheetState extends State<_MissingSheet> {
                     sub: ls.noReciterMatchesSub,
                   )
                   : ListView.separated(
+                    shrinkWrap: !_full,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
@@ -294,13 +308,24 @@ class _ReciterTile extends StatelessWidget {
         key: Key('other_reciter_${reciter.id}'),
         borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
         onTap: onTap,
-        child: SizedBox(
-          height: 64,
+        // `.rtile .rt-main`: min 64, padding 8 12 8 10 (+4 end), photo 48
+        // with a hairline ring, text gap 2.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 16, 8),
             child: Row(
               children: [
-                ReciterPhoto(mainReciterId: reciter.mainReciterId, size: 48),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [BoxShadow(color: c.hair, spreadRadius: 1)],
+                  ),
+                  child: ReciterPhoto(
+                    mainReciterId: reciter.mainReciterId,
+                    size: 48,
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -317,8 +342,9 @@ class _ReciterTile extends StatelessWidget {
                           color: c.ink,
                         ),
                       ),
+                      const SizedBox(height: 2),
                       Text(
-                        recitationShortLabel(reciter),
+                        recitationLongLabel(reciter),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: c.ink3),
@@ -378,39 +404,58 @@ class _RecitationSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Semantics(
-              header: true,
-              child: Text(
-                ls.chooseRecitation,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: c.ink,
-                ),
+            // `.mos-intro{padding:6px 20px 4px}`, `p{margin-top:6px}`.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      ls.chooseRecitation,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: c.ink,
+                      ),
+                    ),
+                  ),
+                  if (explain != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      explain,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: c.ink3,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (explain != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                explain,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: c.ink3),
+            // `.mos-list{gap:8px;padding:14px 16px 10px}`
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Column(
+                children: [
+                  for (final r in group.recitations) ...[
+                    if (r != group.recitations.first) const SizedBox(height: 8),
+                    _RecitationRow(
+                      reciter: r,
+                      selected: r.id == current.id,
+                      onTap: () => Navigator.of(context).pop(r),
+                    ),
+                  ],
+                ],
               ),
-            ],
-            const SizedBox(height: 14),
-            for (final r in group.recitations) ...[
-              _RecitationRow(
-                reciter: r,
-                selected: r.id == current.id,
-                onTap: () => Navigator.of(context).pop(r),
-              ),
-              const SizedBox(height: 8),
-            ],
+            ),
           ],
         ),
       ),
@@ -454,7 +499,7 @@ class _RecitationRow extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
           side: BorderSide(
-            color: selected ? c.accent : Colors.transparent,
+            color: selected ? c.tint22 : Colors.transparent,
             width: 1.5,
           ),
         ),
@@ -465,7 +510,7 @@ class _RecitationRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 12, 10),
               child: Row(
                 children: [
                   Expanded(
@@ -499,13 +544,14 @@ class _RecitationRow extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.22,
                                     color: isMujawwad ? c.onAccent : c.accent,
                                   ),
                                 ),
                               ),
                           ],
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 4),
                         Text(
                           countText,
                           style: TextStyle(fontSize: 12, color: c.ink3),
@@ -519,10 +565,13 @@ class _RecitationRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: selected ? c.accent : Colors.transparent,
-                      border: Border.all(
-                        color: selected ? c.accent : c.ink3,
-                        width: 1.5,
-                      ),
+                      border:
+                          selected
+                              ? null
+                              : Border.all(
+                                color: c.ink3.withValues(alpha: 0.5),
+                                width: 1.75,
+                              ),
                       boxShadow: [
                         if (selected)
                           BoxShadow(color: c.tint22, spreadRadius: 4),
@@ -532,7 +581,7 @@ class _RecitationRow extends StatelessWidget {
                         selected
                             ? Icon(
                               ListeningIcons.check,
-                              size: 12,
+                              size: 16,
                               color: c.onAccent,
                             )
                             : null,

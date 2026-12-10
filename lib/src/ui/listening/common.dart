@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
-import '../../extensions/theme_extension.dart';
 import '../../listening/listening_strings.dart';
 import '../design/glass.dart';
 import '../design/listening_icons.dart';
@@ -43,7 +42,7 @@ class ListeningScreenBar extends StatelessWidget {
                   semanticLabel: context.ls.back,
                   onPressed: () => Navigator.of(context).maybePop(),
                 ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 6),
             Expanded(
               child: Semantics(
                 header: true,
@@ -133,7 +132,7 @@ class _ListeningSearchBarState extends State<ListeningSearchBar> {
         ),
         child: Row(
           children: [
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Icon(ListeningIcons.search, size: 16, color: c.ink3),
             const SizedBox(width: 10),
             Expanded(
@@ -148,11 +147,15 @@ class _ListeningSearchBarState extends State<ListeningSearchBar> {
                   isCollapsed: true,
                   border: InputBorder.none,
                   hintText: widget.hint,
-                  hintStyle: TextStyle(fontSize: 15, color: c.ink3),
+                  hintStyle: TextStyle(
+                    fontSize: 15,
+                    color: c.ink3.withValues(alpha: 0.85),
+                  ),
                   semanticCounterText: '',
                 ),
               ).semanticsLabel(widget.semanticLabel ?? widget.hint),
             ),
+            const SizedBox(width: 12),
             if (hasText)
               Semantics(
                 button: true,
@@ -185,9 +188,7 @@ class _ListeningSearchBarState extends State<ListeningSearchBar> {
                     ),
                   ),
                 ),
-              )
-            else
-              const SizedBox(width: 12),
+              ),
           ],
         ),
       ),
@@ -220,38 +221,64 @@ class ListeningSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
-    // Section padding 16 16 0, header margin 0 2 10.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Flexible(
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 16,
-                  height: 1.25,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.08,
-                  color: c.ink,
-                ),
-              ),
-            ),
-          ),
-          if (count != null) ...[
-            const SizedBox(width: 6),
-            Text('$count', style: TextStyle(fontSize: 13, color: c.ink3)),
-          ],
-          const Spacer(),
-          if (action != null)
-            action!
-          else if (onSeeAll != null)
-            ListeningTextButton(label: context.ls.seeAll, onPressed: onSeeAll!),
-        ],
+    // Section padding 16 16 0, header margin 0 2 10. The header is as
+    // tall as the title: "See all" keeps its 44px tap area but overlaps the
+    // padding (CSS `margin-block: -14px`).
+    final trailing =
+        action ??
+        (onSeeAll == null
+            ? null
+            : ListeningTextButton(
+              label: context.ls.seeAll,
+              onPressed: onSeeAll!,
+            ));
+    final titleText = Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 16,
+          height: 1.25,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.08,
+          color: c.ink,
+        ),
       ),
+    );
+    final countText =
+        count == null
+            ? null
+            : Text('$count', style: TextStyle(fontSize: 13, color: c.ink3));
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(child: titleText),
+              if (countText != null) ...[
+                // Without an action the count sits at the end
+                // (`justify-content: space-between`).
+                if (trailing == null)
+                  const Spacer()
+                else
+                  const SizedBox(width: 6),
+                countText,
+              ],
+              if (trailing != null) ...[
+                const Spacer(),
+                // Room for the action, which is laid over the padding.
+                const SizedBox(width: 44),
+              ],
+            ],
+          ),
+        ),
+        if (trailing != null)
+          PositionedDirectional(top: 4, end: 18, height: 44, child: trailing),
+      ],
     );
   }
 }
@@ -264,12 +291,16 @@ class ListeningTextButton extends StatelessWidget {
     required this.onPressed,
     this.fontSize = 13,
     this.fontWeight = FontWeight.w500,
+    this.padding = 4,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final double fontSize;
   final FontWeight fontWeight;
+
+  /// Side padding: 4 for "See all" (`.see`), 10 for bar buttons (`.txtb`).
+  final double padding;
 
   @override
   Widget build(BuildContext context) {
@@ -283,7 +314,7 @@ class ListeningTextButton extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            padding: EdgeInsets.symmetric(horizontal: padding),
             child: Center(
               widthFactor: 1,
               child: Text(
@@ -312,7 +343,7 @@ class ListeningNoHit extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+      padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
       child: Column(
         children: [
           Text(
@@ -320,15 +351,19 @@ class ListeningNoHit extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w700,
+              height: 1.35,
+              fontWeight: FontWeight.w600,
               color: c.ink,
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            sub,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14, color: c.ink3),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: Text(
+              sub,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, height: 1.45, color: c.ink3),
+            ),
           ),
         ],
       ),
@@ -356,22 +391,23 @@ class ListeningPillButton extends StatelessWidget {
     final c = ListeningColors.of(context);
     return Semantics(
       button: true,
+      // `.pill-s{border-radius:20px}`
       child: Material(
         color: c.tint12,
-        shape: const StadiumBorder(),
+        borderRadius: BorderRadius.circular(20),
         child: InkWell(
-          customBorder: const StadiumBorder(),
+          borderRadius: BorderRadius.circular(20),
           onTap: onPressed,
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: height),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 16, color: c.accent),
+                    Icon(icon, size: 20, color: c.accent),
                     const SizedBox(width: 6),
                   ],
                   Flexible(
@@ -417,39 +453,56 @@ class ListeningPrimaryButton extends StatelessWidget {
     final c = ListeningColors.of(context);
     final bg = danger ? ListeningColors.danger : c.accent;
     final fg = danger ? Colors.white : c.onAccent;
+    final radius = BorderRadius.circular(16);
+    // `.btn{gap:10px;box-shadow:0 10px 22px -12px var(--accent)}` (red for
+    // danger), no shadow when disabled.
     return Opacity(
       opacity: onPressed == null ? 0.4 : 1,
       child: Semantics(
         button: true,
         enabled: onPressed != null,
-        child: Material(
-          color: bg,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onPressed,
-            child: SizedBox(
-              height: height,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 18, color: fg),
-                    const SizedBox(width: 8),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: fg,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: [
+              if (onPressed != null)
+                BoxShadow(
+                  color: bg,
+                  offset: const Offset(0, 10),
+                  blurRadius: 22,
+                  spreadRadius: -12,
+                ),
+            ],
+          ),
+          child: Material(
+            color: bg,
+            borderRadius: radius,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: onPressed,
+              child: SizedBox(
+                height: height,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 18, color: fg),
+                      const SizedBox(width: 10),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: fg,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -469,8 +522,9 @@ void showListeningToast(BuildContext context, String message) {
   if (overlay == null) return;
   _toastTimer?.cancel();
   _toast?.remove();
-  final scheme = context.colorScheme;
+  final c = ListeningColors.of(context);
   final bottom = MediaQuery.paddingOf(context).bottom + 158;
+  // `.toast`: full width, ink on bg, fades and rises 8px in 200ms.
   _toast = OverlayEntry(
     builder:
         (_) => Positioned(
@@ -478,20 +532,29 @@ void showListeningToast(BuildContext context, String message) {
           right: 16,
           bottom: bottom,
           child: IgnorePointer(
-            child: Center(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 200),
+              builder:
+                  (_, t, child) => Opacity(
+                    opacity: t,
+                    child: Transform.translate(
+                      offset: Offset(0, 8 * (1 - t)),
+                      child: child,
+                    ),
+                  ),
               child: Material(
-                color: scheme.onSurface,
+                color: c.ink,
                 borderRadius: BorderRadius.circular(14),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
-                    vertical: 10,
+                    vertical: 12,
                   ),
                   child: Text(
                     message,
                     key: const Key('listening_toast'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: scheme.surface),
+                    style: TextStyle(fontSize: 13, height: 1.4, color: c.bg),
                   ),
                 ),
               ),
@@ -521,8 +584,8 @@ Future<T?> showListeningSheet<T>(
     useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: context.colorScheme.surface,
-    barrierColor: const Color(0x6B120A1E),
+    backgroundColor: ListeningColors.of(context).bg,
+    barrierColor: ListeningColors.of(context).scrim,
     constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: 640),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
@@ -573,57 +636,104 @@ class ListeningSheetHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
+    // `.sheet .sh{gap:12px;padding:0 16px}`; with a back button the title
+    // block is centred on it.
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment:
+            onBack != null
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
         children: [
           if (onBack != null) ...[
-            GlassIconButton(
+            _SheetIconButton(
               key: const Key('listening_sheet_back'),
               icon: ListeningIcons.back,
-              size: ListeningTokens.headerIcon,
-              semanticLabel: context.ls.back,
+              iconSize: 28,
+              label: context.ls.back,
               onPressed: onBack!,
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 12),
           ],
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: c.ink,
-                      ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: c.ink,
                     ),
                   ),
-                  if (sub != null) ...[
-                    const SizedBox(height: 2),
-                    DefaultTextStyle.merge(
-                      style: TextStyle(fontSize: 13, color: c.ink3),
-                      child: sub!,
-                    ),
-                  ],
+                ),
+                if (sub != null) ...[
+                  const SizedBox(height: 4),
+                  DefaultTextStyle.merge(
+                    style: TextStyle(fontSize: 13, height: 1.45, color: c.ink3),
+                    child: sub!,
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
-          GlassIconButton(
+          const SizedBox(width: 12),
+          _SheetIconButton(
             key: const Key('listening_sheet_close'),
             icon: ListeningIcons.close,
-            size: ListeningTokens.headerIcon,
-            semanticLabel: context.ls.close,
+            iconSize: 24,
+            label: context.ls.close,
             onPressed: () => Navigator.of(context).maybePop(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 34px tinted circle in a 44 tap area (`.sheet .sh .ib`): not glass.
+class _SheetIconButton extends StatelessWidget {
+  const _SheetIconButton({
+    super.key,
+    required this.icon,
+    required this.iconSize,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final double iconSize;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // `--ib-bg` / `--ib-ink`.
+    final bg = dark ? const Color(0xFF1C182B) : const Color(0x1A490094);
+    final ink = dark ? Colors.white : const Color(0xFF490094);
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkResponse(
+        onTap: onPressed,
+        radius: 22,
+        child: SizedBox.square(
+          dimension: 44,
+          child: Center(
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
+              child: Icon(icon, size: iconSize, color: ink),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -655,7 +765,7 @@ class ListeningConfirm extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -664,9 +774,10 @@ class ListeningConfirm extends StatelessWidget {
               height: 52,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: danger ? c.bad.withValues(alpha: 0.12) : c.tint12,
+                // `.cf-ic.danger{background:rgba(198,40,40,.12)}`
+                color: danger ? const Color(0x1FC62828) : c.tint12,
               ),
-              child: Icon(icon, size: 24, color: iconColor),
+              child: Icon(icon, size: 20, color: iconColor),
             ),
             const SizedBox(height: 14),
             Text(
@@ -682,9 +793,9 @@ class ListeningConfirm extends StatelessWidget {
             Text(
               body,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: c.ink2),
+              style: TextStyle(fontSize: 14, height: 1.5, color: c.ink2),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 22),
             Row(
               children: [
                 Expanded(
@@ -746,7 +857,7 @@ class _ListeningSkeletonState extends State<ListeningSkeleton>
     if (MediaQuery.disableAnimationsOf(context)) {
       _c.stop();
     } else if (!_c.isAnimating) {
-      _c.repeat(reverse: true);
+      _c.repeat();
     }
   }
 
@@ -758,9 +869,10 @@ class _ListeningSkeletonState extends State<ListeningSkeleton>
 
   @override
   Widget build(BuildContext context) {
+    // `.sk`: a `--sk` → `--sk-2` → `--sk` band sliding across in 1.3s.
     final c = ListeningColors.of(context);
-    final a = c.tint7;
-    final b = c.raise;
+    final a = c.sk;
+    final b = c.sk2;
     return AnimatedBuilder(
       animation: _c,
       builder:
@@ -768,7 +880,11 @@ class _ListeningSkeletonState extends State<ListeningSkeleton>
             width: widget.width,
             height: widget.height,
             decoration: BoxDecoration(
-              color: Color.lerp(a, b, _c.value),
+              gradient: LinearGradient(
+                colors: [a, b, a],
+                stops: const [0, 0.5, 1],
+                transform: _Slide(_c.value),
+              ),
               shape: widget.circle ? BoxShape.circle : BoxShape.rectangle,
               borderRadius:
                   widget.circle ? null : BorderRadius.circular(widget.radius),
@@ -776,6 +892,15 @@ class _ListeningSkeletonState extends State<ListeningSkeleton>
           ),
     );
   }
+}
+
+class _Slide extends GradientTransform {
+  const _Slide(this.t);
+  final double t;
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) =>
+      Matrix4.translationValues(bounds.width * (t * 2 - 1), 0, 0);
 }
 
 /// Three bars that bounce while [playing] and freeze when paused.
@@ -799,7 +924,7 @@ class _ListeningEqualiserState extends State<ListeningEqualiser>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 1000),
   );
 
   void _sync() {
@@ -839,7 +964,10 @@ class _ListeningEqualiserState extends State<ListeningEqualiser>
         dimension: widget.size,
         child: AnimatedBuilder(
           animation: _c,
-          builder: (_, __) => CustomPaint(painter: _EqPainter(_c.value, color)),
+          builder:
+              (_, __) => CustomPaint(
+                painter: _EqPainter(_c.value, color, frozen: !widget.playing),
+              ),
         ),
       ),
     );
@@ -847,9 +975,12 @@ class _ListeningEqualiserState extends State<ListeningEqualiser>
 }
 
 class _EqPainter extends CustomPainter {
-  _EqPainter(this.t, this.color);
+  _EqPainter(this.t, this.color, {this.frozen = false});
   final double t;
   final Color color;
+
+  /// Paused: every bar rests at 45% (prototype `.paused .eq i`).
+  final bool frozen;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -857,7 +988,10 @@ class _EqPainter extends CustomPainter {
     final w = size.width / 5;
     for (var i = 0; i < 3; i++) {
       final phase = (t + i * 0.27) * 2 * math.pi;
-      final h = size.height * (0.35 + 0.65 * (0.5 + 0.5 * math.sin(phase)));
+      final h =
+          frozen
+              ? size.height * 0.45
+              : size.height * (0.35 + 0.65 * (0.5 + 0.5 * math.sin(phase)));
       final x = i * 2 * w;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
@@ -870,5 +1004,6 @@ class _EqPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_EqPainter old) => old.t != t || old.color != color;
+  bool shouldRepaint(_EqPainter old) =>
+      old.t != t || old.color != color || old.frozen != frozen;
 }

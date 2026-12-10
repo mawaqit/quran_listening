@@ -33,7 +33,9 @@ abstract final class ListeningTokens {
   // Mini player
   static const double miniPlayerHeight = 64;
   static const double miniPlayerSideInset = 12;
-  static const double miniPlayerAboveNavbar = 10;
+
+  /// The prototype's mini sits at 82px over a 78px navbar: 4px above it.
+  static const double miniPlayerAboveNavbar = 4;
 
   // Full player sheet height, as a fraction of the screen
   static const double playerSheetFraction = 0.6;
@@ -129,6 +131,16 @@ class ListeningColors {
           );
 
   // Background glow behind the top of the screen.
+  /// Compact reciter header: `rgba(247,243,251,.86)` / `rgba(28,24,43,.82)`.
+  Color get glass => isDark ? const Color(0xD11C182B) : const Color(0xDBF7F3FB);
+
+  /// Skeleton shimmer: `--sk` / `--sk-2`.
+  Color get sk => isDark ? const Color(0xFF1C182B) : const Color(0xFFECE5F3);
+  Color get sk2 => isDark ? const Color(0xFF252038) : const Color(0xFFF5F1F9);
+
+  /// Behind sheets and the player: `rgba(18,10,30,.42)` / `rgba(0,0,0,.6)`.
+  Color get scrim => isDark ? const Color(0x99000000) : const Color(0x6B120A1E);
+
   Color get glow => isDark ? const Color(0xE66527B0) : const Color(0x999C27B0);
 
   // Continue listening card ("folio").
@@ -164,10 +176,32 @@ class ListeningColors {
   Color get folioOnAccent =>
       isDark ? const Color(0xFF1A0C33) : const Color(0xFF490094);
 
-  /// Mini player background.
+  /// Mini player background: `radial-gradient(120% 140% at 0% 0%, #6d1fc4,
+  /// #490094 55%, #33006a)`, the same in light and dark.
   static const Gradient miniPlayer = RadialGradient(
-    center: Alignment(-0.8, -1),
-    radius: 2.2,
+    center: Alignment.topLeft,
+    radius: 1,
     colors: [Color(0xFF6D1FC4), Color(0xFF490094), Color(0xFF33006A)],
+    stops: [0, 0.55, 1],
+    transform: _EllipseFromTopLeft(1.2, 1.4),
   );
+}
+
+/// Stretches a [RadialGradient] of radius 1 centred at the top-left corner
+/// into an ellipse of [rx] × width by [ry] × height, as CSS sizes
+/// `radial-gradient(rx% ry% at 0% 0%, …)`.
+class _EllipseFromTopLeft extends GradientTransform {
+  const _EllipseFromTopLeft(this.rx, this.ry);
+  final double rx;
+  final double ry;
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
+    final side = bounds.shortestSide;
+    if (side == 0) return Matrix4.identity();
+    return Matrix4.identity()
+      ..translateByDouble(bounds.left, bounds.top, 0, 1)
+      ..scaleByDouble(rx * bounds.width / side, ry * bounds.height / side, 1, 1)
+      ..translateByDouble(-bounds.left, -bounds.top, 0, 1);
+  }
 }

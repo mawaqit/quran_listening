@@ -10,6 +10,7 @@ import '../../models/surah_model.dart';
 import '../../providers/download_controller.dart';
 import '../../providers/favorite_reciter.dart';
 import '../design/download_chip.dart';
+import '../design/glass.dart';
 import '../design/listening_icons.dart';
 import '../design/listening_tokens.dart';
 import '../design/reciter_photo.dart';
@@ -95,7 +96,13 @@ class ListeningSurahTile extends StatelessWidget {
     this.onLongPress,
     this.download,
     this.selected,
+    this.reciterPage = false,
   });
+
+  /// The reciter page's row (`.st2.rpx`): the download chip, then the glyph
+  /// in a 78px column aligned to its end. Elsewhere (`.st2.nodel`) the glyph
+  /// follows the text at its natural width.
+  final bool reciterPage;
 
   final SurahModel surah;
   final String subtitle;
@@ -123,13 +130,27 @@ class ListeningSurahTile extends StatelessWidget {
     final highlighted = selected ?? isCurrent;
     final ls = context.ls;
     final selecting = selected != null;
+    final picked = selected ?? false;
+    Widget glyph({double endPad = 0}) => ExcludeSemantics(
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(end: endPad),
+        child: Opacity(
+          opacity: 0.9,
+          child: SurahGlyph(surahId: surah.id, size: 34, color: c.accent),
+        ),
+      ),
+    );
+    final double endPadding = selecting ? 14 : (reciterPage ? 4 : 14);
     return Opacity(
       opacity: dimmed ? 0.45 : 1,
       child: Material(
         color: highlighted ? c.tint12 : c.raise,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
-          side: BorderSide(color: highlighted ? c.tint22 : Colors.transparent),
+          side: BorderSide(
+            color: highlighted ? c.tint22 : Colors.transparent,
+            width: selecting ? 1.5 : 1,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -138,83 +159,101 @@ class ListeningSurahTile extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              padding: EdgeInsetsDirectional.only(start: 6, end: endPadding),
               child: Row(
                 children: [
-                  if (!selecting)
-                    _PlayDisc(
-                      key: Key('surah_play_${surah.id}'),
-                      playing: isCurrent && isPlaying,
-                      label:
-                          isCurrent && isPlaying
-                              ? ls.pauseSurah(title)
-                              : ls.playSurah(title),
-                      onPressed: onPlayPause ?? onTap,
-                    )
-                  else
-                    const SizedBox(width: 10),
-                  const SizedBox(width: 6),
+                  // In selection the play disc stays, faded (`.55`) until the
+                  // row is ticked.
+                  Opacity(
+                    opacity: selecting && !picked ? 0.55 : 1,
+                    child: IgnorePointer(
+                      ignoring: selecting,
+                      child: _PlayDisc(
+                        key: Key('surah_play_${surah.id}'),
+                        playing: isCurrent && isPlaying,
+                        label:
+                            isCurrent && isPlaying
+                                ? ls.pauseSurah(title)
+                                : ls.playSurah(title),
+                        onPressed: onPlayPause ?? onTap,
+                      ),
+                    ),
+                  ),
+                  // Row gap 4 + `.st-main` padding 4 (+8 while selecting).
+                  SizedBox(width: selecting ? 16 : 8),
                   Expanded(
                     child: Semantics(
                       button: !selecting,
                       checked: selected,
                       selected: isCurrent,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        padding: const EdgeInsetsDirectional.only(
+                          top: 6,
+                          bottom: 6,
+                          end: 4,
+                        ),
+                        child: Row(
                           children: [
-                            Text(
-                              title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: c.ink,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: isCurrent ? c.accent : c.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: c.ink3,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, color: c.ink3),
-                            ),
+                            if (!reciterPage) ...[
+                              const SizedBox(width: 10),
+                              glyph(endPad: selecting ? 10 : 0),
+                            ],
                           ],
                         ),
                       ),
                     ),
                   ),
-                  if (download != null)
-                    Transform.translate(
-                      offset: Offset(
-                        Directionality.of(context) == TextDirection.rtl
-                            ? -10
-                            : 10,
-                        0,
-                      ),
-                      child: download!,
-                    ),
-                  ExcludeSemantics(
-                    child: SizedBox(
-                      width: 78,
-                      child: Opacity(
-                        opacity: 0.9,
-                        child: Center(
-                          child: SurahGlyph(
-                            surahId: surah.id,
-                            size: 34,
-                            color: c.ink,
-                          ),
+                  if (reciterPage) ...[
+                    if (download != null) ...[
+                      const SizedBox(width: 4),
+                      // 40px chip pulled 10px towards the glyph column.
+                      Transform.translate(
+                        offset: Offset(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? -10
+                              : 10,
+                          0,
                         ),
+                        child: download,
+                      ),
+                    ],
+                    const SizedBox(width: 4),
+                    SizedBox(
+                      width: 78,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: glyph(endPad: 10),
                       ),
                     ),
-                  ),
-                  if (selecting) ...[
-                    _CheckCircle(checked: selected!),
-                    const SizedBox(width: 8),
                   ],
+                  if (selecting) _CheckCircle(checked: picked),
                 ],
               ),
             ),
@@ -284,12 +323,15 @@ class _CheckCircle extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: checked ? c.accent : Colors.transparent,
-        border: Border.all(color: checked ? c.accent : c.ink3, width: 1.5),
+        border:
+            checked
+                ? null
+                : Border.all(color: c.ink3.withValues(alpha: 0.5), width: 1.75),
         boxShadow: [if (checked) BoxShadow(color: c.tint22, spreadRadius: 4)],
       ),
       child:
           checked
-              ? Icon(ListeningIcons.check, size: 13, color: c.onAccent)
+              ? Icon(ListeningIcons.check, size: 16, color: c.onAccent)
               : null,
     );
   }
@@ -352,18 +394,43 @@ class FavouriteButton extends StatelessWidget {
         child: SizedBox.square(
           dimension: 44,
           child: Center(
+            // Top bar: the back button's glass; favourited, an accent disc
+            // with a white heart (`.fb-a .ptop .ib.on>span`).
             child:
-                disc
-                    ? Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: c.raise.withValues(alpha: 0.86),
-                      ),
-                      child: icon,
-                    )
-                    : icon,
+                !disc
+                    ? icon
+                    : SizedBox.square(
+                      dimension: 34,
+                      child:
+                          fav
+                              ? DecoratedBox(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: c.accent,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: c.accent,
+                                      offset: const Offset(0, 8),
+                                      blurRadius: 18,
+                                      spreadRadius: -10,
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  ListeningIcons.favourite,
+                                  size: 20,
+                                  color: c.onAccent,
+                                ),
+                              )
+                              : GlassSurface(
+                                shape: BoxShape.circle,
+                                child: Icon(
+                                  ListeningIcons.favouriteOutline,
+                                  size: 20,
+                                  color: c.glassInk,
+                                ),
+                              ),
+                    ),
           ),
         ),
       ),
@@ -402,6 +469,7 @@ class ListeningReciterRow extends StatelessWidget {
     super.key,
     required this.group,
     required this.onTap,
+    this.isCurrent = false,
     this.isPlaying = false,
     this.showFavourite = true,
     this.subtitle,
@@ -409,6 +477,11 @@ class ListeningReciterRow extends StatelessWidget {
 
   final ReciterGroup group;
   final VoidCallback onTap;
+
+  /// This reciter is loaded in the player (playing or paused).
+  final bool isCurrent;
+
+  /// The player is playing (the badge's bars move; paused they rest).
   final bool isPlaying;
   final bool showFavourite;
 
@@ -424,10 +497,10 @@ class ListeningReciterRow extends StatelessWidget {
             ? null
             : recitationLongLabel(group.primary));
     return Material(
-      color: isPlaying ? c.tint12 : c.raise,
+      color: isCurrent ? c.tint12 : c.raise,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
-        side: BorderSide(color: isPlaying ? c.tint22 : Colors.transparent),
+        side: BorderSide(color: isCurrent ? c.tint22 : Colors.transparent),
       ),
       clipBehavior: Clip.antiAlias,
       child: Row(
@@ -439,16 +512,24 @@ class ListeningReciterRow extends StatelessWidget {
               ),
               onTap: onTap,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 68),
+                // 1px border + 10px padding (`.rl-row`).
+                constraints: const BoxConstraints(minHeight: 70),
                 child: Padding(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(11),
                   child: Row(
                     children: [
                       _RingedPhoto(
                         mainReciterId: group.mainReciterId,
                         size: 48,
                         badge:
-                            isPlaying ? _EqDisc(playing: true, size: 22) : null,
+                            isCurrent
+                                ? _EqDisc(
+                                  playing: isPlaying,
+                                  size: 22,
+                                  barSize: 9,
+                                  border: c.raise,
+                                )
+                                : null,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -457,16 +538,17 @@ class ListeningReciterRow extends StatelessWidget {
                           children: [
                             Text(
                               group.name,
-                              maxLines: 2,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
-                                color: c.ink,
+                                letterSpacing: -0.075,
+                                color: isCurrent ? c.accent : c.ink,
                               ),
                             ),
                             if (sub != null && sub.isNotEmpty) ...[
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 3),
                               Text(
                                 sub,
                                 maxLines: 1,
@@ -484,7 +566,7 @@ class ListeningReciterRow extends StatelessWidget {
             ),
           ),
           if (showFavourite) FavouriteButton(group: group),
-          const SizedBox(width: 4),
+          const SizedBox(width: 7),
         ],
       ),
     );
@@ -529,9 +611,18 @@ class _RingedPhoto extends StatelessWidget {
 }
 
 class _EqDisc extends StatelessWidget {
-  const _EqDisc({required this.playing, required this.size});
+  const _EqDisc({
+    required this.playing,
+    required this.size,
+    this.barSize,
+    this.border,
+  });
   final bool playing;
   final double size;
+  final double? barSize;
+
+  /// 2px outline that separates the disc from the photo.
+  final Color? border;
 
   @override
   Widget build(BuildContext context) {
@@ -539,12 +630,16 @@ class _EqDisc extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: c.accent),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: c.accent,
+        border: border == null ? null : Border.all(color: border!, width: 2),
+      ),
       child: Center(
         child: ListeningEqualiser(
           playing: playing,
           color: c.onAccent,
-          size: size * 0.5,
+          size: barSize ?? size * 0.5,
         ),
       ),
     );
@@ -562,10 +657,14 @@ class ListeningReciterAvatar extends StatelessWidget {
     this.showFavouriteBadge = false,
     this.onRemove,
     this.removeLabel,
+    this.small = false,
   });
 
   final ReciterGroup group;
   final VoidCallback onTap;
+
+  /// The Reciters screen's Recent shelf (`.avs.small`): 64 wide, 52px photo.
+  final bool small;
   final bool isCurrent;
   final bool isPlaying;
   final bool showFavouriteBadge;
@@ -575,8 +674,9 @@ class ListeningReciterAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
+    final pic = small ? 52.0 : 60.0;
     return SizedBox(
-      width: 68,
+      width: small ? 64 : 68,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -597,8 +697,8 @@ class ListeningReciterAvatar extends StatelessWidget {
                   // hairline, and for the current reciter a 2px accent ring
                   // 2px outside (drawn, so the size never changes).
                   Container(
-                    width: 60,
-                    height: 60,
+                    width: pic,
+                    height: pic,
                     padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
@@ -617,7 +717,7 @@ class ListeningReciterAvatar extends StatelessWidget {
                     ),
                     child: ReciterPhoto(
                       mainReciterId: group.mainReciterId,
-                      size: 54,
+                      size: pic - 6,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -681,7 +781,7 @@ class ListeningReciterAvatar extends StatelessWidget {
           if (onRemove != null)
             PositionedDirectional(
               end: -6,
-              top: -6,
+              top: -8,
               child: Semantics(
                 button: true,
                 label: removeLabel,
@@ -701,10 +801,11 @@ class ListeningReciterAvatar extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: c.raise2,
+                          border: Border.all(color: c.bg, width: 2),
                         ),
                         child: Icon(
                           ListeningIcons.close,
-                          size: 11,
+                          size: 8,
                           color: c.ink2,
                         ),
                       ),

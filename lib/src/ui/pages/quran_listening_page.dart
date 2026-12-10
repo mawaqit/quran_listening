@@ -50,7 +50,7 @@ class QuranListeningPage extends StatelessWidget {
                         listeningLabel: context.ls.listenToQuran,
                       ),
                 )),
-        bottomInset: ListeningTokens.miniPlayerHeight + bottom,
+        bottomInset: MediaQuery.paddingOf(context).bottom,
       ),
       overlay: Positioned(
         left: 0,

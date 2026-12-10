@@ -76,8 +76,7 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
     final groups = controller.groups(provider.reciters);
     final favIds = context.watch<FavoriteReciter>().favoriteReciterUuids;
     final audio = context.watch<AudioPlayerProvider>();
-    final playingMain =
-        audio.isPlaying ? audio.playingRecitor?.mainReciterId : null;
+    final loadedMain = audio.playingRecitor?.mainReciterId;
     final q = _query.text.trim();
 
     final base = _sorted(groups, favIds, controller);
@@ -129,17 +128,21 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
         slivers
           ..add(
             SliverToBoxAdapter(
-              child: ListeningSectionHeader(
-                title: ls.recent,
-                action: ListeningTextButton(
-                  key: const Key('recent_clear_all'),
-                  label: ls.clearAll,
-                  onPressed: () {
-                    controller.removeFromRecent(
-                      recent.map((g) => g.mainReciterId).whereType<int>(),
-                    );
-                    showListeningToast(context, ls.recentCleared);
-                  },
+              // Recent's section starts 18px down (`padding-top: 18px`).
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: ListeningSectionHeader(
+                  title: ls.recent,
+                  action: ListeningTextButton(
+                    key: const Key('recent_clear_all'),
+                    label: ls.clearAll,
+                    onPressed: () {
+                      controller.removeFromRecent(
+                        recent.map((g) => g.mainReciterId).whereType<int>(),
+                      );
+                      showListeningToast(context, ls.recentCleared);
+                    },
+                  ),
                 ),
               ),
             ),
@@ -147,16 +150,19 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
           ..add(
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 118,
+                // 8 + 52 photo + 8 + two lines of name + 2.
+                height:
+                    70 + MediaQuery.textScalerOf(context).scale(12) * 1.3 * 2,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
                   itemCount: recent.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  separatorBuilder: (_, __) => const SizedBox(width: 14),
                   itemBuilder: (context, i) {
                     final g = recent[i];
                     return ListeningReciterAvatar(
                       group: g,
+                      small: true,
                       onTap: () => openReciter(context, g),
                       onRemove: () {
                         if (g.mainReciterId != null) {
@@ -171,11 +177,12 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
             ),
           );
       }
-      if (_filter == ReciterFilter.favourites && base.isEmpty) {
+      if (_filter == ReciterFilter.favourites && base.isEmpty && q.isEmpty) {
         slivers.add(
           SliverToBoxAdapter(
             child: ListeningEmptyState(
-              icon: ListeningIcons.favourite,
+              icon: ListeningIcons.favouriteOutline,
+              ringed: true,
               title: ls.noFavouriteReciters,
               message: ls.noFavouriteRecitersSub,
               action: ListeningPillButton(
@@ -208,7 +215,9 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
           ..add(
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.only(top: recent.isEmpty ? 0 : 6),
+                padding: EdgeInsets.only(
+                  top: q.isEmpty && _filter == ReciterFilter.all ? 6 : 0,
+                ),
                 child: ListeningSectionHeader(
                   title: title,
                   count: q.isEmpty ? shown.length : null,
@@ -226,8 +235,9 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
                   final g = shown[i];
                   return ListeningReciterRow(
                     group: g,
-                    isPlaying:
-                        playingMain != null && playingMain == g.mainReciterId,
+                    isCurrent:
+                        loadedMain != null && loadedMain == g.mainReciterId,
+                    isPlaying: audio.isPlaying,
                     onTap: () => openReciter(context, g),
                   );
                 },
@@ -258,10 +268,10 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
               onChanged: (_) => setState(() {}),
             ),
             SizedBox(
-              height: 56,
+              height: 58,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                 children: [
                   for (final f in ReciterFilter.values) ...[
                     _Chip(
@@ -274,7 +284,8 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
                       selected: _filter == f,
                       onTap: () => setState(() => _filter = f),
                     ),
-                    const SizedBox(width: 8),
+                    if (f != ReciterFilter.values.last)
+                      const SizedBox(width: 8),
                   ],
                 ],
               ),

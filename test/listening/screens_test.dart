@@ -45,6 +45,63 @@ void main() {
       },
     );
 
+    testWidgets('the shell draws its overlay above the screens', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        env.app(
+          const ListeningShell(
+            home: SizedBox.expand(),
+            overlay: Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Text('overlay'),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('overlay'), findsOneWidget);
+    });
+
+    testWidgets('a loaded surah shows the mini player', (tester) async {
+      env.audio
+        ..playingRecitor = fakeReciters().first
+        ..playingChapter = fakeSurahs()[35];
+      await tester.pumpWidget(
+        env.app(
+          const Stack(
+            children: [
+              ListeningHome(),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: ListeningMiniPlayer(),
+              ),
+            ],
+          ),
+        ),
+      );
+      await settle(tester);
+      final mini = find.byKey(const Key('listening_mini_player'));
+      expect(mini, findsOneWidget);
+      expect(
+        find.descendant(of: mini, matching: find.text('Ya-Sin')),
+        findsOneWidget,
+      );
+      // Paused: "reciter · Paused", Close at the end.
+      expect(
+        find.descendant(
+          of: mini,
+          matching: find.text('Mishary Alafasy · Paused'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('mini_end_button')), findsOneWidget);
+    });
+
     testWidgets('the mode switch hands Reading back to the host', (
       tester,
     ) async {
@@ -209,6 +266,8 @@ void main() {
                 )
                 .first,
       );
+      await tester.ensureVisible(find.byKey(const Key('missing_surahs_card')));
+      await settle(tester);
       await tester.tap(find.byKey(const Key('missing_surahs_card')));
       await settle(tester);
       expect(find.text('Listen with another reciter'), findsOneWidget);

@@ -42,8 +42,9 @@ class DownloadChip extends StatelessWidget {
       label: downloading ? cancelLabel : downloadLabel,
       value: downloading ? '${(progress * 100).round()}%' : null,
       excludeSemantics: true,
+      // `.st2.rpx .st-dl{width:40px;height:40px}`
       child: SizedBox.square(
-        dimension: ListeningTokens.minTapTarget,
+        dimension: 40,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: downloading ? onCancel : onDownload,
@@ -51,23 +52,28 @@ class DownloadChip extends StatelessWidget {
             child: Container(
               width: size,
               height: size,
+              // Idle: a `tint-2` disc. Busy: just the ring (r 9 of 22,
+              // stroke 2.2 → ~19.6px wide, ~2.4px thick) and an 8px ✕.
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: colors.tint7,
+                color: downloading ? null : colors.tint12,
               ),
               child:
                   downloading
-                      ? CustomPaint(
-                        painter: ProgressRingPainter(
-                          progress: progress,
-                          color: colors.accent,
-                          trackColor: colors.tint22,
-                          strokeWidth: 2,
-                        ),
-                        child: Icon(
-                          ListeningIcons.close,
-                          size: size * 0.4,
-                          color: colors.accent,
+                      ? Padding(
+                        padding: EdgeInsets.all(size * (2 / 22)),
+                        child: CustomPaint(
+                          painter: ProgressRingPainter(
+                            progress: progress,
+                            color: colors.accent,
+                            trackColor: colors.tint22,
+                            strokeWidth: 2.4,
+                          ),
+                          child: Icon(
+                            ListeningIcons.close,
+                            size: 8,
+                            color: colors.accent,
+                          ),
                         ),
                       )
                       : Icon(

@@ -34,10 +34,17 @@ class _ListeningShellState extends State<ListeningShell> {
     return ListeningScope(
       child: NavigatorPopHandler(
         onPopWithResult: (_) => _key.currentState?.maybePop(),
-        child: Navigator(
-          key: _key,
-          onGenerateInitialRoutes:
-              (_, __) => [MaterialPageRoute(builder: (_) => widget.home)],
+        child: Stack(
+          children: [
+            Navigator(
+              key: _key,
+              onGenerateInitialRoutes:
+                  (_, __) => [MaterialPageRoute(builder: (_) => widget.home)],
+            ),
+            // Above every screen of the shell, like the prototype's mini
+            // player.
+            if (widget.overlay != null) widget.overlay!,
+          ],
         ),
       ),
     );
