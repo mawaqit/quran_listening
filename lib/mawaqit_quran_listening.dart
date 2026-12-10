@@ -52,6 +52,9 @@ export 'src/ui/pages/tabs/all_recitators_tab.dart';
 export 'src/ui/pages/tabs/downloaded_tab.dart';
 export 'src/ui/pages/tabs/liked_tab.dart';
 
+// Design system (Listening redesign)
+export 'src/ui/design/design.dart';
+
 // Components
 export 'src/ui/components/circular_button.dart';
 export 'src/ui/components/error_widget.dart';
