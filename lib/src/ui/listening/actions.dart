@@ -12,6 +12,7 @@ import '../../providers/download_controller.dart';
 import '../../providers/recitation_controller.dart';
 import '../../providers/reciters_controller.dart';
 import 'common.dart';
+import 'listening_shell.dart' show ListeningPageRoute;
 import 'player.dart';
 import 'reciter_page.dart';
 
@@ -134,7 +135,7 @@ Future<void> openReciter(
   Reciter? recitation,
 }) {
   return Navigator.of(context).push(
-    MaterialPageRoute(
+    ListeningPageRoute(
       builder: (_) => ReciterPage(group: group, initialRecitation: recitation),
     ),
   );

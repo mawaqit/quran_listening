@@ -21,6 +21,7 @@ import '../design/reciter_photo.dart';
 import '../design/surah_glyph.dart';
 import 'actions.dart';
 import 'common.dart';
+import 'listening_shell.dart' show ListeningPageRoute;
 import 'downloads_screen.dart';
 import 'player.dart';
 import 'reciters_index.dart';
@@ -64,12 +65,14 @@ class _ListeningHomeState extends State<ListeningHome> {
   }
 
   void _openIndex({bool search = false}) => Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => RecitersIndexScreen(focusSearch: search)),
+    ListeningPageRoute(
+      builder: (_) => RecitersIndexScreen(focusSearch: search),
+    ),
   );
 
   void _openDownloads() => Navigator.of(
     context,
-  ).push(MaterialPageRoute(builder: (_) => const DownloadsScreen()));
+  ).push(ListeningPageRoute(builder: (_) => const DownloadsScreen()));
 
   @override
   Widget build(BuildContext context) {

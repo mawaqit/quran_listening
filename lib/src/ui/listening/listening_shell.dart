@@ -39,7 +39,7 @@ class _ListeningShellState extends State<ListeningShell> {
             Navigator(
               key: _key,
               onGenerateInitialRoutes:
-                  (_, __) => [MaterialPageRoute(builder: (_) => widget.home)],
+                  (_, __) => [ListeningPageRoute(builder: (_) => widget.home)],
             ),
             // Above every screen of the shell, like the prototype's mini
             // player.
@@ -55,5 +55,73 @@ class _ListeningShellState extends State<ListeningShell> {
 Future<T?> pushListening<T>(BuildContext context, Widget screen) {
   return Navigator.of(
     context,
-  ).push<T>(MaterialPageRoute(builder: (_) => screen));
+  ).push<T>(ListeningPageRoute<T>(builder: (_) => screen));
+}
+
+/// Route between Listening screens. The screens are see-through (the app's
+/// background shows behind them), so a slide would show both at once: the
+/// old screen fades out first, then the new one fades in, rising from 6%
+/// towards its place (fade-through).
+class ListeningPageRoute<T> extends PageRoute<T> {
+  ListeningPageRoute({required this.builder, super.settings});
+
+  final WidgetBuilder builder;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 320);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 260);
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  static const _out = Interval(0, 0.35, curve: Curves.easeOut);
+  static const _in = Interval(0.35, 1, curve: Curves.easeOutCubic);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => builder(context);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    // Leaving (another route is pushed over this one): fade out early.
+    final leaving = ReverseAnimation(
+      CurvedAnimation(parent: secondaryAnimation, curve: _out),
+    );
+    final entering = CurvedAnimation(
+      parent: animation,
+      curve: _in,
+      reverseCurve: _in.flipped,
+    );
+    return FadeTransition(
+      opacity: leaving,
+      child: FadeTransition(
+        opacity: entering,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: Offset(rtl ? -0.06 : 0.06, 0),
+            end: Offset.zero,
+          ).animate(entering),
+          child: child,
+        ),
+      ),
+    );
+  }
 }

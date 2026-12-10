@@ -53,7 +53,6 @@ class _ReciterPageState extends State<ReciterPage> {
         widget.initialRecitation ??
         (chosen == null ? null : widget.group.recitationById(chosen)) ??
         widget.group.primary;
-    _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final m = context.read<RecitationsManager>();
@@ -68,20 +67,29 @@ class _ReciterPageState extends State<ReciterPage> {
     super.dispose();
   }
 
-  void _onScroll() {
-    final offset = _scroll.offset;
-    final now = DateTime.now();
-    if (now.difference(_lastSwitch) < const Duration(milliseconds: 220)) {
-      return;
+  /// Compact past 56px, expanded again below 4px, never mid-animation
+  /// (prototype `onRScroll`). Only the user's own scrolling counts: the
+  /// header changing size moves the list too, and that must not switch it
+  /// back.
+  bool _onScroll(ScrollUpdateNotification n) {
+    if (n.depth != 0 || n.dragDetails == null && n.scrollDelta == null) {
+      return false;
     }
-    if (!_compact && offset > 56) {
+    final offset = n.metrics.pixels;
+    final delta = n.scrollDelta ?? 0;
+    final now = DateTime.now();
+    if (now.difference(_lastSwitch) < _headerSwitch) return false;
+    if (!_compact && delta > 0 && offset > 56) {
       setState(() => _compact = true);
       _lastSwitch = now;
-    } else if (_compact && offset < 4) {
+    } else if (_compact && delta < 0 && offset < 4) {
       setState(() => _compact = false);
       _lastSwitch = now;
     }
+    return false;
   }
+
+  static const _headerSwitch = Duration(milliseconds: 240);
 
   Future<void> _pickRecitation() async {
     final picked = await showRecitationSheet(
@@ -183,29 +191,88 @@ class _ReciterPageState extends State<ReciterPage> {
                     ],
                   ),
                 ),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  transitionBuilder:
-                      (child, a) => FadeTransition(
-                        opacity: a,
-                        child: SizeTransition(sizeFactor: a, child: child),
-                      ),
-                  child:
-                      _compact
-                          ? _CompactHeader(
-                            key: const Key('reciter_compact_header'),
-                            group: widget.group,
-                            recitation: _recitation,
-                            actions: actions,
-                            onTap: () {
-                              _scroll.animateTo(
-                                0,
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.easeOut,
-                              );
-                            },
-                          )
-                          : const SizedBox(width: double.infinity),
+                // One header slot above the list (`.rp-head`): the full
+                // header and the compact bar cross-fade in place with a 6px
+                // shift and a slight scale, and the slot's height follows.
+                ClipRect(
+                  child: AnimatedSize(
+                    duration: _headerSwitch,
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: AnimatedSwitcher(
+                      duration: _headerSwitch,
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      layoutBuilder:
+                          (current, previous) => Stack(
+                            alignment: Alignment.topCenter,
+                            children: [
+                              // The outgoing header must not size the slot.
+                              for (final p in previous)
+                                Positioned(top: 0, left: 0, right: 0, child: p),
+                              if (current != null) current,
+                            ],
+                          ),
+                      transitionBuilder: (child, a) {
+                        final compact =
+                            child.key == const ValueKey('compact_slot');
+                        return FadeTransition(
+                          opacity: a,
+                          child: AnimatedBuilder(
+                            animation: a,
+                            child: child,
+                            builder:
+                                (context, child) => Transform.translate(
+                                  offset: Offset(
+                                    0,
+                                    (1 - a.value) * (compact ? -6 : 6),
+                                  ),
+                                  child: Transform.scale(
+                                    scale:
+                                        1 -
+                                        (1 - a.value) *
+                                            (compact ? -0.02 : 0.02),
+                                    alignment: Alignment.topCenter,
+                                    child: child,
+                                  ),
+                                ),
+                          ),
+                        );
+                      },
+                      child:
+                          _compact
+                              ? KeyedSubtree(
+                                key: const ValueKey('compact_slot'),
+                                child: _CompactHeader(
+                                  key: const Key('reciter_compact_header'),
+                                  group: widget.group,
+                                  recitation: _recitation,
+                                  actions: actions,
+                                  onTap: () {
+                                    setState(() {
+                                      _compact = false;
+                                      _lastSwitch = DateTime.now();
+                                    });
+                                    _scroll.animateTo(
+                                      0,
+                                      duration: const Duration(
+                                        milliseconds: 300,
+                                      ),
+                                      curve: Curves.easeOut,
+                                    );
+                                  },
+                                ),
+                              )
+                              : KeyedSubtree(
+                                key: const ValueKey('expanded_slot'),
+                                child: _ExpandedHeader(
+                                  group: widget.group,
+                                  recitation: _recitation,
+                                  actions: actions,
+                                ),
+                              ),
+                    ),
+                  ),
                 ),
                 Expanded(
                   // `#rScroll{mask-image:linear-gradient(transparent 0,
@@ -219,38 +286,35 @@ class _ReciterPageState extends State<ReciterPage> {
                           colors: const [Color(0x00000000), Color(0xFF000000)],
                           stops: [0, 18 / rect.height],
                         ).createShader(rect),
-                    child: CustomScrollView(
-                      controller: _scroll,
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: _ExpandedHeader(
-                            group: widget.group,
-                            recitation: _recitation,
-                            actions: actions,
-                          ),
-                        ),
-                        SliverPersistentHeader(
-                          pinned: true,
-                          delegate: _SearchDelegate(
-                            child: ListeningSearchBar(
-                              key: const Key('reciter_surah_search'),
-                              controller: _query,
-                              hint: context.ls.searchSurah,
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
+                    child: NotificationListener<ScrollUpdateNotification>(
+                      onNotification: _onScroll,
+                      child: CustomScrollView(
+                        controller: _scroll,
+                        slivers: [
+                          SliverPersistentHeader(
+                            pinned: true,
+                            delegate: _SearchDelegate(
+                              child: ListeningSearchBar(
+                                key: const Key('reciter_surah_search'),
+                                controller: _query,
+                                hint: context.ls.searchSurah,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                onChanged: (_) => setState(() {}),
                               ),
-                              onChanged: (_) => setState(() {}),
                             ),
                           ),
-                        ),
-                        ..._list(context, surahs, recorded),
-                        SliverToBoxAdapter(
-                          child: SizedBox(
-                            height: 120 + MediaQuery.paddingOf(context).bottom,
+                          ..._list(context, surahs, recorded),
+                          SliverToBoxAdapter(
+                            child: SizedBox(
+                              height:
+                                  120 + MediaQuery.paddingOf(context).bottom,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

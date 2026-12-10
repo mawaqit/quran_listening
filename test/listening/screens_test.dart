@@ -275,6 +275,23 @@ void main() {
       expect(find.byKey(const Key('missing_surah_36')), findsNothing);
     });
 
+    testWidgets('scrolling swaps the full header for the compact bar', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(ReciterPage(group: group(1))));
+      await settle(tester);
+      expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
+      expect(find.byKey(const Key('reciter_compact_header')), findsNothing);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await settle(tester);
+      expect(find.byKey(const Key('reciter_compact_header')), findsOneWidget);
+      expect(find.byKey(const Key('reciter_download_all')), findsNothing);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
+      await settle(tester);
+      expect(find.byKey(const Key('reciter_compact_header')), findsNothing);
+      expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
+    });
+
     testWidgets('complete reciter has Download all and no missing card', (
       tester,
     ) async {

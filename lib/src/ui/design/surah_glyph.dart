@@ -27,6 +27,12 @@ class SurahGlyph extends StatelessWidget {
       child: Text(
         ligatureFor(surahId),
         textDirection: TextDirection.rtl,
+        // One line at its natural width, like the prototype's `.sn`: in a
+        // narrow box a wrap breaks the ligature and shows "سورة" under the
+        // name.
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.visible,
         style: TextStyle(
           fontFamily: 'surahName',
           fontSize: size,
