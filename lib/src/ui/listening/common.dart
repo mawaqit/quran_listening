@@ -143,10 +143,23 @@ class _ListeningSearchBarState extends State<ListeningSearchBar> {
                 onChanged: widget.onChanged,
                 textInputAction: TextInputAction.search,
                 style: TextStyle(fontSize: 15, color: c.ink),
+                cursorColor: c.accent,
+                textAlignVertical: TextAlignVertical.center,
+                // The pill is the field: switch off everything the host's
+                // input theme adds (fill, outline, padding).
                 decoration: InputDecoration(
                   isCollapsed: true,
+                  filled: false,
+                  fillColor: Colors.transparent,
+                  contentPadding: EdgeInsets.zero,
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
                   hintText: widget.hint,
+                  hintMaxLines: 1,
                   hintStyle: TextStyle(
                     fontSize: 15,
                     color: c.ink3.withValues(alpha: 0.85),

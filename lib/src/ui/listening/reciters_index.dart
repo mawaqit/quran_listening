@@ -150,9 +150,9 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
           ..add(
             SliverToBoxAdapter(
               child: SizedBox(
-                // 8 + 52 photo + 8 + two lines of name + 2.
+                // 8 above, the avatar, 2 below.
                 height:
-                    70 + MediaQuery.textScalerOf(context).scale(12) * 1.3 * 2,
+                    10 + ListeningReciterAvatar.extent(context, small: true),
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),

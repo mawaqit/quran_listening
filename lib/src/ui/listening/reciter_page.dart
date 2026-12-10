@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -40,7 +41,7 @@ class _ReciterPageState extends State<ReciterPage> {
   final _scroll = ScrollController();
   final _query = TextEditingController();
   bool _compact = false;
-  DateTime _lastSwitch = DateTime(0);
+  Timer? _switching;
   late Reciter _recitation;
 
   @override
@@ -62,6 +63,7 @@ class _ReciterPageState extends State<ReciterPage> {
 
   @override
   void dispose() {
+    _switching?.cancel();
     _scroll.dispose();
     _query.dispose();
     super.dispose();
@@ -72,21 +74,48 @@ class _ReciterPageState extends State<ReciterPage> {
   /// header changing size moves the list too, and that must not switch it
   /// back.
   bool _onScroll(ScrollUpdateNotification n) {
-    if (n.depth != 0 || n.dragDetails == null && n.scrollDelta == null) {
-      return false;
-    }
-    final offset = n.metrics.pixels;
+    if (n.depth != 0) return false;
     final delta = n.scrollDelta ?? 0;
-    final now = DateTime.now();
-    if (now.difference(_lastSwitch) < _headerSwitch) return false;
-    if (!_compact && delta > 0 && offset > 56) {
-      setState(() => _compact = true);
-      _lastSwitch = now;
-    } else if (_compact && delta < 0 && offset < 4) {
-      setState(() => _compact = false);
-      _lastSwitch = now;
-    }
+    if (delta > 0) _settleHeader(n.metrics.pixels, down: true);
+    if (delta < 0) _settleHeader(n.metrics.pixels, down: false);
     return false;
+  }
+
+  void _settleHeader(double offset, {required bool down}) {
+    if (_switching?.isActive ?? false) return;
+    if (!_compact && down && offset > 56) {
+      _setCompact(true);
+    } else if (_compact && !down && offset < 4) {
+      _setCompact(false);
+    }
+  }
+
+  void _setCompact(bool compact) {
+    setState(() => _compact = compact);
+    // No switching back mid-animation. When it ends, catch up with where
+    // the list is now: a fling can reach the top during the lock, and no
+    // later scroll event would bring the full header back.
+    _switching?.cancel();
+    _switching = Timer(_headerSwitch, () {
+      if (!mounted || !_scroll.hasClients) return;
+      final offset = _scroll.offset;
+      if (_compact && offset < 4) _setCompact(false);
+      if (!_compact && offset > 56) _setCompact(true);
+    });
+  }
+
+  /// Tapping the compact bar: full header now, list back to the top.
+  /// Locked until the scroll ends so it doesn't collapse on the way.
+  Future<void> _expandToTop() async {
+    _switching?.cancel();
+    setState(() => _compact = false);
+    final lock = _switching = Timer(const Duration(days: 1), () {});
+    await _scroll.animateTo(
+      0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+    );
+    if (identical(_switching, lock)) lock.cancel();
   }
 
   static const _headerSwitch = Duration(milliseconds: 240);
@@ -248,19 +277,7 @@ class _ReciterPageState extends State<ReciterPage> {
                                   group: widget.group,
                                   recitation: _recitation,
                                   actions: actions,
-                                  onTap: () {
-                                    setState(() {
-                                      _compact = false;
-                                      _lastSwitch = DateTime.now();
-                                    });
-                                    _scroll.animateTo(
-                                      0,
-                                      duration: const Duration(
-                                        milliseconds: 300,
-                                      ),
-                                      curve: Curves.easeOut,
-                                    );
-                                  },
+                                  onTap: _expandToTop,
                                 ),
                               )
                               : KeyedSubtree(

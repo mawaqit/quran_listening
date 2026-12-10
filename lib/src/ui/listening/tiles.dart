@@ -671,6 +671,30 @@ class ListeningReciterAvatar extends StatelessWidget {
   final VoidCallback? onRemove;
   final String? removeLabel;
 
+  static const _nameStyle = TextStyle(
+    fontSize: 12,
+    height: 1.3,
+    fontWeight: FontWeight.w500,
+  );
+
+  /// Height of the avatar (photo, gap and two lines of name) as laid out:
+  /// measured with the real font and text size, so a shelf sized with it
+  /// never cuts the name.
+  static double extent(BuildContext context, {bool small = false}) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: 'A\nA',
+        style: DefaultTextStyle.of(context).style.merge(_nameStyle),
+      ),
+      maxLines: 2,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final height = painter.height;
+    painter.dispose();
+    return (small ? 52.0 : 60.0) + 8 + height.ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
@@ -726,10 +750,7 @@ class ListeningReciterAvatar extends StatelessWidget {
                     maxLines: 2,
                     textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.3,
-                      fontWeight: FontWeight.w500,
+                    style: _nameStyle.copyWith(
                       color: isCurrent ? c.accent : c.ink2,
                     ),
                   ),

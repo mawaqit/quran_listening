@@ -292,6 +292,33 @@ void main() {
       expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
     });
 
+    testWidgets('a quick return to the top still brings the full header back', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(ReciterPage(group: group(1))));
+      await settle(tester);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await tester.pump(const Duration(milliseconds: 50));
+      // Back at the top while the header is still switching.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
+      await settle(tester);
+      expect(find.byKey(const Key('reciter_compact_header')), findsNothing);
+      expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
+    });
+
+    testWidgets('tapping the compact bar expands it and scrolls up', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(ReciterPage(group: group(1))));
+      await settle(tester);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('reciter_compact_header')));
+      await settle(tester);
+      expect(find.byKey(const Key('reciter_compact_header')), findsNothing);
+      expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
+    });
+
     testWidgets('complete reciter has Download all and no missing card', (
       tester,
     ) async {
@@ -322,6 +349,76 @@ void main() {
       expect(find.byKey(const Key('reciter_row_1')), findsOneWidget);
       expect(find.byKey(const Key('reciter_row_3')), findsNothing);
       expect(find.text('1 reciters'), findsOneWidget);
+    });
+
+    testWidgets('Recent shelf fits two-line names at large text', (
+      tester,
+    ) async {
+      await tester.runAsync(
+        () => env.history.record(
+          reciterId: 3,
+          mainReciterId: 3,
+          surahId: 36,
+          position: const Duration(seconds: 40),
+          duration: const Duration(minutes: 12),
+          force: true,
+        ),
+      );
+      for (final scale in [1.0, 1.3, 2.0]) {
+        await tester.pumpWidget(
+          env.app(
+            Builder(
+              builder:
+                  (context) => MediaQuery(
+                    data: MediaQuery.of(
+                      context,
+                    ).copyWith(textScaler: TextScaler.linear(scale)),
+                    child: const RecitersIndexScreen(),
+                  ),
+            ),
+          ),
+        );
+        await settle(tester);
+        expect(find.text('Recent'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'text scale $scale');
+      }
+    });
+
+    testWidgets('search bar ignores the host input theme', (tester) async {
+      await tester.pumpWidget(
+        env.app(
+          Builder(
+            builder:
+                (context) => Theme(
+                  data: Theme.of(context).copyWith(
+                    inputDecorationTheme: const InputDecorationTheme(
+                      filled: true,
+                      fillColor: Colors.black,
+                      contentPadding: EdgeInsets.all(20),
+                      border: OutlineInputBorder(),
+                      enabledBorder: OutlineInputBorder(),
+                      focusedBorder: OutlineInputBorder(),
+                    ),
+                  ),
+                  child: const RecitersIndexScreen(),
+                ),
+          ),
+        ),
+      );
+      await settle(tester);
+      final d =
+          tester
+              .widget<InputDecorator>(
+                find.descendant(
+                  of: find.byKey(const Key('reciters_search')),
+                  matching: find.byType(InputDecorator),
+                ),
+              )
+              .decoration;
+      expect(d.filled, isFalse);
+      expect(d.contentPadding, EdgeInsets.zero);
+      expect(d.enabledBorder, InputBorder.none);
+      expect(d.focusedBorder, InputBorder.none);
     });
 
     testWidgets('A–Z ignores a leading Al-', (tester) async {

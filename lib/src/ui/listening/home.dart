@@ -602,11 +602,9 @@ class _ReciterShelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Photo (60) + gap (8) + two lines of name, which grow with text size,
-    // + 2px above and below.
-    final nameHeight = MediaQuery.textScalerOf(context).scale(12) * 1.3 * 2;
+    // The avatar + 2px above and below.
     return SizedBox(
-      height: 72 + nameHeight + 1,
+      height: 4 + ListeningReciterAvatar.extent(context),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
