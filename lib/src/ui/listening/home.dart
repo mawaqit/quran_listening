@@ -14,7 +14,6 @@ import '../../providers/download_controller.dart';
 import '../../providers/favorite_reciter.dart';
 import '../../providers/recitation_controller.dart';
 import '../../providers/reciters_controller.dart';
-import '../../utils/listening_utils/surah_availability.dart';
 import '../design/glass.dart';
 import '../design/listening_icons.dart';
 import '../design/listening_tokens.dart';
@@ -26,9 +25,6 @@ import 'downloads_screen.dart';
 import 'player.dart';
 import 'reciters_index.dart';
 import 'tiles.dart';
-
-/// Al-Kahf: suggested on a first visit.
-const int kFirstVisitSurahId = 18;
 
 /// The Listening home: Continue listening, reciters, suggestions and
 /// downloaded surahs.
@@ -89,7 +85,6 @@ class _ListeningHomeState extends State<ListeningHome> {
     context.watch<DownloadController>();
     final downloads = controller.downloads;
     final favIds = context.watch<FavoriteReciter>().favoriteReciterUuids;
-    final history = controller.history;
     final loading = reciters.isEmpty && recitersProvider.isLoading && !offline;
     final failed = reciters.isEmpty && recitersProvider.isError;
 
@@ -101,8 +96,6 @@ class _ListeningHomeState extends State<ListeningHome> {
       for (final id in controller.recentMainReciterIds())
         if (groupByMainId(groups, id) case final g?) g,
     ];
-    final firstVisit =
-        history != null && history.entries.isEmpty && !offline && !failed;
 
     final children = <Widget>[];
     if (offline) children.add(const _OfflineStrip());
@@ -110,11 +103,7 @@ class _ListeningHomeState extends State<ListeningHome> {
       children.add(const _HomeSkeleton());
     } else {
       final continueCard = _ContinueCard.forHome(context, reciters, surahs);
-      if (continueCard != null) {
-        children.add(continueCard);
-      } else if (firstVisit) {
-        children.add(_FirstVisitCard(groups: groups, surahs: surahs));
-      }
+      if (continueCard != null) children.add(continueCard);
 
       if (failed) {
         children
@@ -132,7 +121,7 @@ class _ListeningHomeState extends State<ListeningHome> {
         }
       } else {
         final shelf = favourites.isNotEmpty ? favourites : recent;
-        if (shelf.isNotEmpty && !firstVisit) {
+        if (shelf.isNotEmpty) {
           children
             ..add(
               ListeningSectionHeader(
@@ -162,7 +151,7 @@ class _ListeningHomeState extends State<ListeningHome> {
           children
             ..add(
               ListeningSectionHeader(
-                title: firstVisit ? ls.chooseVoice : ls.suggestedReciters,
+                title: ls.suggestedReciters,
                 onSeeAll: _openIndex,
               ),
             )
@@ -201,10 +190,7 @@ class _ListeningHomeState extends State<ListeningHome> {
           },
           child: ListView(
             key: const Key('listening_home_list'),
-            padding: EdgeInsets.only(
-              top: top + 4,
-              bottom: widget.bottomInset + 24,
-            ),
+            padding: EdgeInsets.only(top: top, bottom: widget.bottomInset + 24),
             children: children,
           ),
         ),
@@ -213,12 +199,6 @@ class _ListeningHomeState extends State<ListeningHome> {
           left: 0,
           right: 0,
           child: GlassTopBar(
-            leading: GlassIconButton(
-              key: const Key('listening_home_downloads'),
-              icon: ListeningIcons.download,
-              semanticLabel: ls.downloads,
-              onPressed: _openDownloads,
-            ),
             title:
                 widget.modeSwitch ??
                 Semantics(
@@ -399,22 +379,14 @@ class _ContinueCard extends StatelessWidget {
             title: name,
             surahId: item.surah.id,
             reciter: item.reciter,
-            sub: recitationShortLabel(item.reciter),
+            sub: recitationLongLabel(item.reciter),
             trailing:
                 playing
-                    ? Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white,
-                      ),
-                      child: Center(
-                        child: ListeningEqualiser(
-                          playing: true,
-                          color: c.accent,
-                          size: 16,
-                        ),
+                    ? _FolioDisc(
+                      child: ListeningEqualiser(
+                        playing: true,
+                        color: c.folioOnAccent,
+                        size: 14,
                       ),
                     )
                     : null,
@@ -425,7 +397,7 @@ class _ContinueCard extends StatelessWidget {
   }
 }
 
-/// Purple card used by Continue listening and the first visit.
+/// The Continue listening card (prototype `.folio.cl`).
 class _FolioCard extends StatelessWidget {
   const _FolioCard({
     super.key,
@@ -449,24 +421,17 @@ class _FolioCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
-    const white = Colors.white;
+    final radius = BorderRadius.circular(ListeningTokens.radiusCard);
     return Container(
       decoration: BoxDecoration(
         gradient: c.folio,
-        borderRadius: BorderRadius.circular(ListeningTokens.radiusCard),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0xBF490094),
-            blurRadius: 34,
-            offset: Offset(0, 18),
-            spreadRadius: -18,
-          ),
-        ],
+        borderRadius: radius,
+        boxShadow: [c.folioShadow],
       ),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(ListeningTokens.radiusCard),
+          borderRadius: radius,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -478,10 +443,11 @@ class _FolioCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: white.withValues(alpha: 0.78),
+                    letterSpacing: 0.13,
+                    color: c.folioInk2,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Row(
                   children: [
                     Expanded(
@@ -489,51 +455,58 @@ class _FolioCard extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
+                          height: 1.2,
                           fontWeight: FontWeight.w700,
-                          color: white,
+                          color: c.folioInk,
                         ),
                       ),
                     ),
-                    SizedBox.square(
-                      dimension: 40,
-                      child: Center(
-                        child: SurahGlyph(
-                          surahId: surahId,
-                          size: 32,
-                          color: white,
+                    const SizedBox(width: 12),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 14),
+                      child: SizedBox(
+                        width: 40,
+                        child: Center(
+                          child: SurahGlyph(
+                            surahId: surahId,
+                            size: 32,
+                            color: c.folioInk,
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: white.withValues(alpha: 0.08),
+                    color: Colors.white.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(18),
                   ),
                   child: Row(
                     children: [
-                      Container(
+                      DecoratedBox(
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: white.withValues(alpha: 0.22),
-                            width: 2,
-                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.white.withValues(alpha: 0.22),
+                              spreadRadius: 2,
+                            ),
+                          ],
                         ),
                         child: ReciterPhoto(
                           mainReciterId: reciter?.mainReciterId,
-                          size: 36,
+                          size: 40,
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -542,38 +515,34 @@ class _FolioCard extends StatelessWidget {
                               reciter?.reciterName ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
-                                color: white,
+                                color: c.folioInk,
                               ),
                             ),
-                            if (sub.isNotEmpty)
+                            if (sub.isNotEmpty) ...[
+                              const SizedBox(height: 2),
                               Text(
                                 sub,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: white.withValues(alpha: 0.78),
+                                  color: c.folioInk2,
                                 ),
                               ),
+                            ],
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 12),
                       trailing ??
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: white,
-                            ),
-                            child: const Icon(
+                          _FolioDisc(
+                            child: Icon(
                               ListeningIcons.play,
                               size: 16,
-                              color: Color(0xFF490094),
+                              color: c.folioOnAccent,
                             ),
                           ),
                     ],
@@ -588,44 +557,30 @@ class _FolioCard extends StatelessWidget {
   }
 }
 
-class _FirstVisitCard extends StatelessWidget {
-  const _FirstVisitCard({required this.groups, required this.surahs});
-  final List<ReciterGroup> groups;
-  final List<SurahModel> surahs;
+/// The 40px play disc on the Continue listening card.
+class _FolioDisc extends StatelessWidget {
+  const _FolioDisc({required this.child});
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final ls = context.ls;
-    final surah = surahById(surahs, kFirstVisitSurahId);
-    Reciter? reciter;
-    for (final g in context.listening.suggested(
-      groups.expand((g) => g.recitations).toList(),
-      limit: 20,
-    )) {
-      if (g.primary.offersSurah(kFirstVisitSurahId)) {
-        reciter = g.primary;
-        break;
-      }
-    }
-    if (surah == null || reciter == null) return const SizedBox.shrink();
-    final friday = DateTime.now().weekday == DateTime.friday;
-    final eyebrow = friday ? ls.firstVisitFriday : ls.firstVisitOther;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Semantics(
-        button: true,
-        label: '$eyebrow: ${surah.name}, ${reciter.reciterName}. ${ls.play}',
-        excludeSemantics: true,
-        child: _FolioCard(
-          key: const Key('listening_first_visit_card'),
-          onTap: () => play(context, reciter!, surah),
-          eyebrow: eyebrow,
-          title: (surah.name ?? '').trim(),
-          surahId: surah.id,
-          reciter: reciter,
-          sub: ls.firstVisitSub(reciter.reciterName),
-        ),
+    final c = ListeningColors.of(context);
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: c.folioAccent,
+        boxShadow: [
+          BoxShadow(
+            color: c.folioAccent,
+            offset: const Offset(0, 6),
+            blurRadius: 14,
+            spreadRadius: -8,
+          ),
+        ],
       ),
+      child: Center(child: child),
     );
   }
 }
@@ -646,15 +601,16 @@ class _ReciterShelf extends StatelessWidget {
   Widget build(BuildContext context) {
     final audio = context.watch<AudioPlayerProvider>();
     final playingId = audio.playingRecitor?.mainReciterId;
-    // Photo (64) + gap (6) + two lines of name, which grow with text size.
-    final nameHeight = MediaQuery.textScalerOf(context).scale(12) * 1.4 * 2;
+    // Photo (60) + gap (8) + two lines of name, which grow with text size,
+    // + 2px above and below.
+    final nameHeight = MediaQuery.textScalerOf(context).scale(12) * 1.3 * 2;
     return SizedBox(
-      height: 72 + nameHeight,
+      height: 72 + nameHeight + 1,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
         itemCount: groups.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        separatorBuilder: (_, __) => const SizedBox(width: 14),
         itemBuilder: (context, i) {
           final g = groups[i];
           final current = playingId != null && playingId == g.mainReciterId;
@@ -714,6 +670,7 @@ class _SuggestedCard extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
           child: Material(
+            color: ListeningColors.of(context).raise2,
             child: InkWell(
               key: Key('suggested_${group.mainReciterId ?? group.primary.id}'),
               onTap: () => openReciter(context, group),
@@ -732,26 +689,35 @@ class _SuggestedCard extends StatelessWidget {
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [Color(0x00100622), Color(0xEB100622)],
-                              stops: [0.35, 1],
+                              colors: [
+                                Color(0x00100622),
+                                Color(0x00100622),
+                                Color(0x8C100622),
+                                Color(0xEB100622),
+                              ],
+                              stops: [0, 0.5, 0.68, 1],
                             ),
                           ),
                         ),
                         Positioned(
-                          left: 6,
-                          right: 6,
-                          bottom: 6,
+                          left: 8,
+                          right: 8,
+                          bottom: 8,
                           child: Text(
                             group.name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 11,
-                              height: 1.15,
+                              fontSize: 12,
+                              height: 1.2,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
                               shadows: [
-                                Shadow(color: Color(0x99000000), blurRadius: 4),
+                                Shadow(
+                                  color: Color(0x59000000),
+                                  offset: Offset(0, 1),
+                                  blurRadius: 2,
+                                ),
                               ],
                             ),
                           ),
@@ -839,7 +805,7 @@ class _DownloadedCard extends StatelessWidget {
       label: '$name, ${reciter.reciterName}',
       excludeSemantics: true,
       child: Material(
-        color: current ? c.tint12 : c.raise,
+        color: current ? c.tint7 : c.raise,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           key: Key('downloaded_card_${reciter.id}_${surah.id}'),
@@ -859,15 +825,19 @@ class _DownloadedCard extends StatelessWidget {
                   child: Center(
                     child:
                         current
-                            ? ListeningEqualiser(playing: playing, size: 16)
+                            ? ListeningEqualiser(
+                              playing: playing,
+                              color: c.accent,
+                              size: 16,
+                            )
                             : SurahGlyph(
                               surahId: surah.id,
                               size: 26,
-                              color: c.ink,
+                              color: c.accent,
                             ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -879,7 +849,7 @@ class _DownloadedCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: c.ink,
+                          color: current ? c.accent : c.ink,
                         ),
                       ),
                       Text(

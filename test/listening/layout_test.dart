@@ -26,10 +26,7 @@ void main() {
           size: Size(375, 667),
           textScaler: TextScaler.linear(1.35),
         ),
-        child: Theme(
-          data: ThemeData.dark(),
-          child: env.app(screen, locale: const Locale('ar')),
-        ),
+        child: env.app(screen, locale: const Locale('ar'), dark: true),
       ),
     );
     await settle(tester);

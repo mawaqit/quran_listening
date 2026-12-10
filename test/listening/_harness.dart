@@ -102,28 +102,32 @@ class ListeningTestEnv {
     await dir.delete(recursive: true);
   }
 
-  Widget app(Widget child, {Locale locale = const Locale('en')}) =>
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ListeningController>.value(value: controller),
-          ChangeNotifierProvider<RecitorsProvider>.value(value: reciters),
-          ChangeNotifierProvider<RecitationsManager>.value(value: recitations),
-          ChangeNotifierProvider<DownloadController>.value(value: downloads),
-          ChangeNotifierProvider<AudioPlayerProvider>.value(value: audio),
-          ChangeNotifierProvider<FavoriteReciter>.value(value: favourites),
-        ],
-        child: MaterialApp(
-          locale: locale,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xff490094),
-            ),
-          ),
-          home: Scaffold(body: child),
+  Widget app(
+    Widget child, {
+    Locale locale = const Locale('en'),
+    bool dark = false,
+  }) => MultiProvider(
+    providers: [
+      ChangeNotifierProvider<ListeningController>.value(value: controller),
+      ChangeNotifierProvider<RecitorsProvider>.value(value: reciters),
+      ChangeNotifierProvider<RecitationsManager>.value(value: recitations),
+      ChangeNotifierProvider<DownloadController>.value(value: downloads),
+      ChangeNotifierProvider<AudioPlayerProvider>.value(value: audio),
+      ChangeNotifierProvider<FavoriteReciter>.value(value: favourites),
+    ],
+    child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xff490094),
+          brightness: dark ? Brightness.dark : Brightness.light,
         ),
-      );
+      ),
+      home: Scaffold(body: child),
+    ),
+  );
 }
 
 /// Lets toasts and short animations finish without waiting on endless ones

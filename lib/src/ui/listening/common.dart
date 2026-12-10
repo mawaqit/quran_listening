@@ -220,8 +220,9 @@ class ListeningSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
+    // Section padding 16 16 0, header margin 0 2 10.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -232,7 +233,9 @@ class ListeningSectionHeader extends StatelessWidget {
                 title,
                 style: TextStyle(
                   fontSize: 16,
+                  height: 1.25,
                   fontWeight: FontWeight.w600,
+                  letterSpacing: -0.08,
                   color: c.ink,
                 ),
               ),

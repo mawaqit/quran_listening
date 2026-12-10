@@ -22,7 +22,9 @@ Widget _host(
 
 void main() {
   group('ListeningColors', () {
-    testWidgets('tints are stronger in dark mode', (tester) async {
+    testWidgets('follow the prototype palette in light and dark', (
+      tester,
+    ) async {
       late ListeningColors light, dark;
       await tester.pumpWidget(
         _host(
@@ -47,8 +49,13 @@ void main() {
       );
       // MaterialApp animates theme changes; read the settled theme.
       await tester.pumpAndSettle();
-      expect(light.tint7.a, lessThan(dark.tint7.a));
+      expect(light.accent, const Color(0xFF490094));
+      expect(dark.accent, const Color(0xFFB88EFF));
+      expect(dark.ink, const Color(0xFFEEEAF6));
+      expect(light.tint12.a, closeTo(0.12, 0.01));
+      expect(dark.tint12.a, closeTo(0.14, 0.01));
       expect(light.tint22.a, closeTo(0.22, 0.01));
+      expect(dark.tint22.a, closeTo(0.26, 0.01));
     });
   });
 

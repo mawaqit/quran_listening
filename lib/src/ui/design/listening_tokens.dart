@@ -52,33 +52,42 @@ abstract final class ListeningTokens {
   static const Duration medium = Duration(milliseconds: 250);
 }
 
-/// Accent tints used across the Listening screens.
+/// Colours of the Listening redesign, exactly as the prototype defines them
+/// for light and dark mode. They don't follow the host app's colour scheme:
+/// only its brightness.
 class ListeningColors {
-  const ListeningColors._(this.accent, this.isDark, this._scheme);
+  const ListeningColors._(this.isDark);
 
-  factory ListeningColors.of(BuildContext context) => ListeningColors._(
-    context.colorScheme.primary,
-    context.isDark,
-    context.colorScheme,
-  );
+  factory ListeningColors.of(BuildContext context) =>
+      ListeningColors._(context.isDark);
 
-  final Color accent;
   final bool isDark;
-  final ColorScheme _scheme;
 
-  /// Cards, tiles, search bars and chips.
-  Color get raise => _scheme.surfaceContainer;
+  /// Screen background.
+  Color get bg => isDark ? const Color(0xFF0D0A16) : const Color(0xFFF8F6FA);
 
-  /// Glyph boxes and play discs on tiles.
-  Color get raise2 => _scheme.surfaceContainerHighest;
-
-  /// Primary, secondary and tertiary text.
-  Color get ink => _scheme.onSurface;
-  Color get ink2 => _scheme.onSurface.withValues(alpha: 0.78);
-  Color get ink3 => _scheme.onSurfaceVariant;
+  /// Brand, active states and links.
+  Color get accent =>
+      isDark ? const Color(0xFFB88EFF) : const Color(0xFF490094);
 
   /// Text and icons on [accent].
-  Color get onAccent => _scheme.onPrimary;
+  Color get onAccent =>
+      isDark ? const Color(0xFF1A0C33) : const Color(0xFFFFFFFF);
+
+  /// Cards, tiles, search bars and chips.
+  Color get raise => isDark ? const Color(0xFF1C182B) : const Color(0xFFEFEAF4);
+
+  /// Glyph boxes and play discs on tiles.
+  Color get raise2 =>
+      isDark ? const Color(0xFF252038) : const Color(0xFFE6DDF0);
+
+  /// Primary, secondary and tertiary text.
+  Color get ink => isDark ? const Color(0xFFEEEAF6) : const Color(0xFF1E1A26);
+  Color get ink2 => isDark ? const Color(0xFFC2BBD2) : const Color(0xFF4B4655);
+  Color get ink3 => isDark ? const Color(0xFFA39CB6) : const Color(0xFF5F5870);
+
+  /// Hairline borders.
+  Color get hair => isDark ? const Color(0x14FFFFFF) : const Color(0x141E1A26);
 
   /// Error text and the offline icon.
   Color get bad => isDark ? const Color(0xFFFFB4AB) : const Color(0xFFB3261E);
@@ -86,7 +95,43 @@ class ListeningColors {
   /// Destructive buttons.
   static const Color danger = Color(0xFFC62828);
 
-  /// Continue listening card ("folio") and mini player backgrounds.
+  /// Info strips and pressed fills (`--tint`).
+  Color get tint7 => accent.withValues(alpha: 0.07);
+
+  /// Selected rows and pills (`--tint-2`).
+  Color get tint12 => accent.withValues(alpha: isDark ? 0.14 : 0.12);
+
+  /// Rings, tracks and borders of selected rows (`--tint-3`).
+  Color get tint22 => accent.withValues(alpha: isDark ? 0.26 : 0.22);
+
+  // Glass: floating buttons and the mode switch.
+  Color get glassFill =>
+      isDark ? const Color(0x1FFFFFFF) : const Color(0xCCFFFFFF);
+  Color get glassInk =>
+      isDark ? const Color(0xFFF4F1FA) : const Color(0xFF1E1733);
+  Color get glassLine =>
+      isDark ? const Color(0x24FFFFFF) : const Color(0xB3FFFFFF);
+  Color get glassEdge =>
+      isDark ? const Color(0x14FFFFFF) : const Color(0x14281446);
+  BoxShadow get glassShadow =>
+      isDark
+          ? const BoxShadow(
+            color: Color(0x80000000),
+            offset: Offset(0, 6),
+            blurRadius: 18,
+            spreadRadius: -10,
+          )
+          : const BoxShadow(
+            color: Color(0x47281050),
+            offset: Offset(0, 6),
+            blurRadius: 16,
+            spreadRadius: -10,
+          );
+
+  // Background glow behind the top of the screen.
+  Color get glow => isDark ? const Color(0xE66527B0) : const Color(0x999C27B0);
+
+  // Continue listening card ("folio").
   Gradient get folio =>
       isDark
           ? const LinearGradient(colors: [Color(0xFF2B2242), Color(0xFF2B2242)])
@@ -96,18 +141,33 @@ class ListeningColors {
             colors: [Color(0xFF5A12B4), Color(0xFF490094), Color(0xFF3B0079)],
             stops: [0, 0.55, 1],
           );
+  BoxShadow get folioShadow =>
+      isDark
+          ? const BoxShadow(
+            color: Color(0x8C000000),
+            offset: Offset(0, 8),
+            blurRadius: 20,
+            spreadRadius: -10,
+          )
+          : const BoxShadow(
+            color: Color(0xBF490094),
+            offset: Offset(0, 18),
+            blurRadius: 34,
+            spreadRadius: -18,
+          );
+  Color get folioInk =>
+      isDark ? const Color(0xFFF3EEFB) : const Color(0xFFFFFFFF);
+  Color get folioInk2 =>
+      isDark ? const Color(0xFFC2B8D6) : const Color(0xC7FFFFFF);
+  Color get folioAccent =>
+      isDark ? const Color(0xFFB88EFF) : const Color(0xFFFFFFFF);
+  Color get folioOnAccent =>
+      isDark ? const Color(0xFF1A0C33) : const Color(0xFF490094);
+
+  /// Mini player background.
   static const Gradient miniPlayer = RadialGradient(
     center: Alignment(-0.8, -1),
     radius: 2.2,
     colors: [Color(0xFF6D1FC4), Color(0xFF490094), Color(0xFF33006A)],
   );
-
-  /// Fills of tinted chips and download circles.
-  Color get tint7 => accent.withValues(alpha: isDark ? 0.16 : 0.07);
-
-  /// Pressed and selected fills.
-  Color get tint12 => accent.withValues(alpha: isDark ? 0.24 : 0.12);
-
-  /// Rings and thin borders.
-  Color get tint22 => accent.withValues(alpha: isDark ? 0.40 : 0.22);
 }

@@ -593,31 +593,34 @@ class ListeningReciterAvatar extends StatelessWidget {
               onTap: onTap,
               child: Column(
                 children: [
+                  // 60px: 3px of raise around the photo, an inset
+                  // hairline, and for the current reciter a 2px accent ring
+                  // 2px outside (drawn, so the size never changes).
                   Container(
-                    padding: EdgeInsets.all(isCurrent ? 2 : 0),
+                    width: 60,
+                    height: 60,
+                    padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border:
+                      color: c.raise,
+                      boxShadow:
                           isCurrent
-                              ? Border.all(color: c.accent, width: 2)
+                              ? [
+                                BoxShadow(color: c.bg, spreadRadius: 2),
+                                BoxShadow(color: c.accent, spreadRadius: 4),
+                              ]
                               : null,
                     ),
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: c.raise,
-                        border: Border.all(
-                          color: c.ink.withValues(alpha: 0.08),
-                        ),
-                      ),
-                      child: ReciterPhoto(
-                        mainReciterId: group.mainReciterId,
-                        size: isCurrent ? 52 : 56,
-                      ),
+                    foregroundDecoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: c.hair),
+                    ),
+                    child: ReciterPhoto(
+                      mainReciterId: group.mainReciterId,
+                      size: 54,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Text(
                     group.name,
                     maxLines: 2,
@@ -625,6 +628,7 @@ class ListeningReciterAvatar extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
+                      height: 1.3,
                       fontWeight: FontWeight.w500,
                       color: isCurrent ? c.accent : c.ink2,
                     ),

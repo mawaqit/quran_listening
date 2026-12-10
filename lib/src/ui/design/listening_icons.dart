@@ -22,6 +22,7 @@ abstract final class ListeningIcons {
   static const IconData arrowDown = IconData(0xe80b, fontFamily: _family);
   static const IconData delete = IconData(0xe826, fontFamily: _family);
   static const IconData headphones = IconData(0xe837, fontFamily: _family);
+  static const IconData quran = IconData(0xe85f, fontFamily: _family);
   static const IconData moreVert = IconData(0xe84b, fontFamily: _family);
   static const IconData back = IconData(
     0xe80c,

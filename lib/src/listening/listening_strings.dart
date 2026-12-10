@@ -114,10 +114,6 @@ const Map<String, String> kNewListeningStrings = {
       'Needs a connection. Download it next time you’re online.',
   'listening_reciters_error': 'Couldn’t load reciters',
   'listening_reciters_error_sub': 'Check your connection and try again.',
-  'listening_first_visit_friday': 'It’s Friday · Sunnah to recite',
-  'listening_first_visit_other': 'Start with Al-Kahf',
-  'listening_first_visit_sub': '{r} · or choose a voice below',
-  'listening_choose_voice': 'Choose a voice',
 };
 
 /// The Listening screens' text: existing translation keys where the
@@ -134,6 +130,8 @@ class ListeningStrings {
 
   // Existing keys.
   String get listening => _tr.listening;
+  String get readQuran => _tr.read_quran;
+  String get listenToQuran => _tr.listen_to_quran;
   String get reciters => _tr.reciters;
   String get back => _tr.back;
   String get close => _tr.close;
@@ -263,10 +261,6 @@ class ListeningStrings {
   String get needsConnection => _f('listening_needs_connection');
   String get recitersError => _f('listening_reciters_error');
   String get recitersErrorSub => _f('listening_reciters_error_sub');
-  String get firstVisitFriday => _f('listening_first_visit_friday');
-  String get firstVisitOther => _f('listening_first_visit_other');
-  String firstVisitSub(String r) => _f('listening_first_visit_sub', {'r': r});
-  String get chooseVoice => _f('listening_choose_voice');
 }
 
 extension ListeningStringsContext on BuildContext {

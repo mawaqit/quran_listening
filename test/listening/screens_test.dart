@@ -32,16 +32,49 @@ void main() {
   }
 
   group('Listening home', () {
-    testWidgets('first visit suggests Al-Kahf and voices', (tester) async {
-      await tester.pumpWidget(env.app(const ListeningHome()));
-      await settle(tester);
-      expect(
-        find.byKey(const Key('listening_first_visit_card')),
-        findsOneWidget,
+    testWidgets(
+      'no history: no card, suggested reciters, no Downloads button',
+      (tester) async {
+        await tester.pumpWidget(env.app(const ListeningHome()));
+        await settle(tester);
+        expect(find.byKey(const Key('listening_continue_card')), findsNothing);
+        expect(find.text('Suggested reciters'), findsOneWidget);
+        expect(find.text('Recently played'), findsNothing);
+        expect(find.byKey(const Key('listening_home_downloads')), findsNothing);
+        expect(find.byKey(const Key('listening_home_search')), findsOneWidget);
+      },
+    );
+
+    testWidgets('the mode switch hands Reading back to the host', (
+      tester,
+    ) async {
+      var reading = 0;
+      await tester.pumpWidget(
+        env.app(QuranListeningPage(onReadingSelected: () => reading++)),
       );
-      expect(find.text('Al-Kahf'), findsOneWidget);
-      expect(find.text('Choose a voice'), findsOneWidget);
-      expect(find.byKey(const Key('listening_continue_card')), findsNothing);
+      await settle(tester);
+      expect(find.byKey(const Key('listening_mode_switch')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('listening_mode_reading')));
+      expect(reading, 1);
+    });
+
+    testWidgets('Continue card uses the design colours in dark mode', (
+      tester,
+    ) async {
+      await tester.runAsync(
+        () => env.history.record(
+          reciterId: 3,
+          mainReciterId: 3,
+          surahId: 36,
+          position: const Duration(seconds: 40),
+          duration: const Duration(minutes: 12),
+          force: true,
+        ),
+      );
+      await tester.pumpWidget(env.app(const ListeningHome(), dark: true));
+      await settle(tester);
+      final title = tester.widget<Text>(find.text('Recently played'));
+      expect(title.style?.color, const Color(0xFFEEEAF6));
     });
 
     testWidgets('history shows Continue listening and Recently played', (
@@ -63,6 +96,11 @@ void main() {
       expect(find.text('Continue listening'), findsOneWidget);
       expect(find.text('Ya-Sin'), findsOneWidget);
       expect(find.text('Recently played'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Suggested reciters'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Suggested reciters'), findsOneWidget);
     });
 
