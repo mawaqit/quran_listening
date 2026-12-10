@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 /// Icons of the Listening redesign, taken from the host app's `MawaqitIcons`
@@ -32,4 +33,13 @@ abstract final class ListeningIcons {
     fontFamily: _family,
     matchTextDirection: true,
   );
+
+  // Not in the MawaqitIcons font yet. TODO: add a heart (outline and
+  // filled) and a wifi-off glyph with tool/icons/icon_editor.html in the
+  // app, then point these at their MawaqitIcons code points.
+  static const IconData favourite = Icons.favorite_rounded;
+  static const IconData favouriteOutline = Icons.favorite_border_rounded;
+  static const IconData offline = Icons.wifi_off_rounded;
+  static const IconData refresh = IconData(0xe861, fontFamily: _family);
+  static const IconData info = IconData(0xe83e, fontFamily: _family);
 }

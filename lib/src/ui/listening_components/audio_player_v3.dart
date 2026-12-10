@@ -105,7 +105,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
       if (widget.playerType == audioManager.playerType) {
         if (widget.playerType == PlayerType.allSavedSurahs) {
           if (widget.reciterFromAllSaved?.id ==
-              audioManager.currentReciterDetail?.id &&
+                  audioManager.currentReciterDetail?.id &&
               widget.chapter.id == audioManager.playingChapter?.id) {
             ///Already Playing the same Chapter from Same Section
             audioManager.play();
@@ -118,7 +118,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
           } else {
             ///Playing Other Chapter
             int chapterIndex = audioManager.chapters.indexWhere(
-                  (element) => element.id == widget.chapter.id,
+              (element) => element.id == widget.chapter.id,
             );
             if (chapterIndex != -1) {
               final downloadedManager = context.read<DownloadController>();
@@ -167,7 +167,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                   }
                 }
               }
-              
+
               // Find the correct index in the new playlist matching both chapter and reciter
               int newPlaylistIndex = -1;
               if (widget.reciterFromAllSaved != null) {
@@ -189,7 +189,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
               if (newPlaylistIndex == -1) {
                 newPlaylistIndex = 0;
               }
-              
+
               audioManager.setPlaylist(
                 playlist,
                 widget.chapters,
@@ -216,10 +216,13 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
 
           // Strict check: same reciter, same playerType, AND playlist reciters must match
           // This prevents issues when switching between reciters, especially for 1st reciter's 1st surah
-          final bool isSameReciter = currentlyPlayingReciter != null &&
+          final bool isSameReciter =
+              currentlyPlayingReciter != null &&
               reciter.id == currentlyPlayingReciter.id;
-          final bool isSamePlayerType = audioManager.playerType == widget.playerType;
-          final bool playlistRecitersMatch = audioManager.reciters.isNotEmpty &&
+          final bool isSamePlayerType =
+              audioManager.playerType == widget.playerType;
+          final bool playlistRecitersMatch =
+              audioManager.reciters.isNotEmpty &&
               audioManager.reciters.length == widget.reciters.length &&
               audioManager.reciters.first.id == widget.reciters.first.id;
 
@@ -235,7 +238,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
               return;
             } else {
               final chapterIndex = audioManager.chapters.indexWhere(
-                    (element) => element.id == widget.chapter.id,
+                (element) => element.id == widget.chapter.id,
               );
               if (chapterIndex != -1) {
                 await audioManager.playIndex(index: chapterIndex);
@@ -289,7 +292,8 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
             // Use the proper server URL for non-downloaded recitations
             final serverUrl = widget.reciters[ind].serverUrl ?? '';
             if (serverUrl.isNotEmpty) {
-              final audioUrl = '$serverUrl${chap.id.toString().padLeft(3, '0')}.mp3';
+              final audioUrl =
+                  '$serverUrl${chap.id.toString().padLeft(3, '0')}.mp3';
               playlist.add(
                 AudioSource.uri(
                   Uri.parse(audioUrl),
@@ -384,7 +388,7 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
         if (selectedIndex == -1) {
           selectedIndex = 0;
         }
-        
+
         audioManager.setPlaylist(
           playlist,
           widget.chapters,
@@ -453,19 +457,23 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                         SizedBox(
                           width: _headerActionWidth,
                           child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_isWatchConnected)
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(end: 8),
-                                // Compact so it never grows the row taller than the speed chip
-                                child: IconButton(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_isWatchConnected)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    end: 8,
+                                  ),
+                                  // Compact so it never grows the row taller than the speed chip
+                                  child: IconButton(
                                     key: const Key('watch_play_icon'),
-                                    tooltip: '${context.semanticTr.semantic_open_play_on_watch_options_for} $currentSurahName',
+                                    tooltip:
+                                        '${context.semanticTr.semantic_open_play_on_watch_options_for} $currentSurahName',
                                     padding: const EdgeInsets.all(2),
                                     constraints: const BoxConstraints(),
                                     style: const ButtonStyle(
-                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
                                     ),
                                     icon: Icon(
                                       Platform.isIOS
@@ -478,21 +486,27 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                                       // Prefer the playing reciter: it can differ from the
                                       // page's reciter (e.g. a surah played from another reciter).
                                       final serverUrl =
-                                          audioManager.playingRecitor?.serverUrl ??
+                                          audioManager
+                                              .playingRecitor
+                                              ?.serverUrl ??
                                           audioManager.reciter?.serverUrl ??
                                           '';
-                                      final chapterId = audioManager.playingChapter?.id;
-                                      if (serverUrl.isEmpty || chapterId == null) {
+                                      final chapterId =
+                                          audioManager.playingChapter?.id;
+                                      if (serverUrl.isEmpty ||
+                                          chapterId == null) {
                                         return;
                                       }
-                                      final audioUrl = '$serverUrl${chapterId.toString().padLeft(3, '0')}.mp3';
+                                      final audioUrl =
+                                          '$serverUrl${chapterId.toString().padLeft(3, '0')}.mp3';
 
                                       // Pause current playback while opening the sheet
                                       await audioPlayer.pause();
 
                                       showFramedModalBottomSheet(
                                         context: context,
-                                        backgroundColor: context.colorScheme.surface,
+                                        backgroundColor:
+                                            context.colorScheme.surface,
                                         shape: const RoundedRectangleBorder(
                                           borderRadius: BorderRadius.only(
                                             topLeft: Radius.circular(10),
@@ -503,22 +517,38 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                                             (
                                               ctx,
                                             ) => WatchPlaybackConfirmationBottomSheet(
-                                              surahName: audioManager.playingChapter
-                                                      ?.name ?? '',
+                                              surahName:
+                                                  audioManager
+                                                      .playingChapter
+                                                      ?.name ??
+                                                  '',
                                               onPlayOnWatch: () async {
                                                 await WearConnector.sendRecitorUrl({
-                                                  'reciterName': audioManager
-                                                          .playingRecitor?.reciterName,
-                                                  'mushaf': audioManager
+                                                  'reciterName':
+                                                      audioManager
+                                                          .playingRecitor
+                                                          ?.reciterName,
+                                                  'mushaf':
+                                                      audioManager
                                                           .currentReciterDetail
                                                           ?.mainReciterId,
-                                                  'style': audioManager
-                                                          .currentReciterDetail?.style,
-                                                  'totalSurah': audioManager
-                                                          .currentReciterDetail?.totalSurah,
+                                                  'style':
+                                                      audioManager
+                                                          .currentReciterDetail
+                                                          ?.style,
+                                                  'totalSurah':
+                                                      audioManager
+                                                          .currentReciterDetail
+                                                          ?.totalSurah,
                                                   'url': audioUrl,
-                                                  'id': audioManager.playingChapter?.id,
-                                                  'surahName': audioManager.playingChapter?.name,
+                                                  'id':
+                                                      audioManager
+                                                          .playingChapter
+                                                          ?.id,
+                                                  'surahName':
+                                                      audioManager
+                                                          .playingChapter
+                                                          ?.name,
                                                 });
                                                 Navigator.pop(ctx);
                                               },
@@ -530,14 +560,14 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                                       );
                                     },
                                   ),
+                                ),
+                              SpeedChip(
+                                key: const Key('playback_speed_chip'),
+                                speed: audioManager.playbackSpeed,
+                                onTap: () => audioManager.cyclePlaybackSpeed(),
                               ),
-                            SpeedChip(
-                              key: const Key('playback_speed_chip'),
-                              speed: audioManager.playbackSpeed,
-                              onTap: () => audioManager.cyclePlaybackSpeed(),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
                         ),
                         Expanded(
                           child: Column(
@@ -565,7 +595,8 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                               .semantic(
                                 context: context,
                                 header: true,
-                                label: '${context.semanticTr.semantic_now_playing_surah} $currentSurahLabel. ${context.semanticTr.semantic_recited_by} $currentReciterName.',
+                                label:
+                                    '${context.semanticTr.semantic_now_playing_surah} $currentSurahLabel. ${context.semanticTr.semantic_recited_by} $currentReciterName.',
                               ),
                         ),
                         SizedBox(
@@ -575,12 +606,16 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                             child: CircularButton(
                               icon: Icons.keyboard_arrow_down,
                               iconColor: context.colorScheme.primaryFixed,
-                              label: context.semanticTr.semantic_minimize_player,
+                              label:
+                                  context.semanticTr.semantic_minimize_player,
                               size: 32,
                               borderColor: context.colorScheme.primaryFixed,
                               onTap: () {
                                 FocusScope.of(context).unfocus();
-                                audioManager.showHideFloatingPlayer(true, context: context);
+                                audioManager.showHideFloatingPlayer(
+                                  true,
+                                  context: context,
+                                );
                                 Navigator.pop(context);
                               },
                             ),
@@ -703,7 +738,8 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                       children: [
                         IconButton(
                           splashRadius: iconSplashSize,
-                          tooltip: audioPlayer.shuffleModeEnabled
+                          tooltip:
+                              audioPlayer.shuffleModeEnabled
                                   ? context.semanticTr.semantic_turn_shuffle_off
                                   : context.semanticTr.semantic_turn_shuffle_on,
                           icon: SvgImageAsset(
@@ -712,8 +748,11 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                             width: audioPlayer.shuffleModeEnabled ? 30 : 20,
                           ),
                           onPressed: () async {
-                            final newShuffleState = !audioPlayer.shuffleModeEnabled;
-                            await audioPlayer.setShuffleModeEnabled(newShuffleState);
+                            final newShuffleState =
+                                !audioPlayer.shuffleModeEnabled;
+                            await audioPlayer.setShuffleModeEnabled(
+                              newShuffleState,
+                            );
                             // When enabling shuffle, ensure the sequence is actually shuffled
                             if (newShuffleState) {
                               await audioPlayer.shuffle();
@@ -721,7 +760,8 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                           },
                         ),
                         Visibility(
-                          visible: audioPlayer.shuffleModeEnabled ||
+                          visible:
+                              audioPlayer.shuffleModeEnabled ||
                               audioManager.playingChapterIndex != 0,
                           maintainState: true,
                           maintainAnimation: true,
@@ -768,7 +808,8 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                           },
                         ),
                         Visibility(
-                          visible: audioPlayer.shuffleModeEnabled ||
+                          visible:
+                              audioPlayer.shuffleModeEnabled ||
                               audioManager.nextChapter != null,
                           maintainState: true,
                           maintainAnimation: true,
@@ -795,9 +836,14 @@ class QuranAudioPlayerV3State extends State<QuranAudioPlayerV3> {
                             width:
                                 audioPlayer.loopMode == LoopMode.one ? 30 : 20,
                           ),
-                          tooltip: audioPlayer.loopMode == LoopMode.one
-                                  ? context.semanticTr.semantic_turn_repeat_current_surah_off
-                                  : context.semanticTr.semantic_turn_repeat_current_surah_on,
+                          tooltip:
+                              audioPlayer.loopMode == LoopMode.one
+                                  ? context
+                                      .semanticTr
+                                      .semantic_turn_repeat_current_surah_off
+                                  : context
+                                      .semanticTr
+                                      .semantic_turn_repeat_current_surah_on,
                           onPressed: () async {
                             await audioPlayer.setLoopMode(
                               audioPlayer.loopMode == LoopMode.one

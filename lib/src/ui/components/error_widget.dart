@@ -34,11 +34,7 @@ class ApiErrorWidget extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             if (isOffline) ...[
-              Icon(
-                Icons.wifi_off_rounded,
-                size: 80,
-                color: subtitleColor,
-              ),
+              Icon(Icons.wifi_off_rounded, size: 80, color: subtitleColor),
               const SizedBox(height: 16),
               Text(
                 context.tr.no_internet_connection,
@@ -52,16 +48,10 @@ class ApiErrorWidget extends StatelessWidget {
               Text(
                 context.tr.msg_internet_connection,
                 textAlign: TextAlign.center,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: subtitleColor,
-                ),
+                style: textTheme.bodyMedium?.copyWith(color: subtitleColor),
               ),
             ] else ...[
-              const Icon(
-                Icons.error,
-                size: 100,
-                color: errorColor,
-              ),
+              const Icon(Icons.error, size: 100, color: errorColor),
               box,
               Text(
                 error ?? 'Oops! Something went wrong.',
@@ -78,7 +68,7 @@ class ApiErrorWidget extends StatelessWidget {
               onPressed: () {
                 if (callback != null) callback!();
               },
-            )
+            ),
           ],
         ),
       ),

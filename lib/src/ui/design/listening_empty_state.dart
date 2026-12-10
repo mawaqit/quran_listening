@@ -31,13 +31,13 @@ class ListeningEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 56,
-            height: 56,
+            width: 64,
+            height: 64,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: colors.tint7,
+              color: colors.tint12,
             ),
-            child: Icon(icon, size: 24, color: colors.accent),
+            child: Icon(icon, size: 26, color: colors.accent),
           ),
           const SizedBox(height: ListeningTokens.gapL),
           Text(

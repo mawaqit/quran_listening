@@ -15,7 +15,8 @@ Future<void> showNoInternetDialog(
   BuildContext? dialogContext;
   void closeWhenOnline() {
     final openDialog = dialogContext;
-    if (waitingForNetwork!.value || openDialog == null || !openDialog.mounted) return;
+    if (waitingForNetwork!.value || openDialog == null || !openDialog.mounted)
+      return;
     dialogContext = null;
     Navigator.of(openDialog).pop();
   }

@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../listening/listening_controller.dart';
+import '../../listening/listening_playback.dart';
+import '../../listening/listening_strings.dart';
+import '../../listening/reciter_group.dart';
+import '../../models/reciter.dart';
+import '../../models/surah_model.dart';
+import '../../providers/audio_provider.dart';
+import '../../providers/download_controller.dart';
+import '../../providers/recitation_controller.dart';
+import '../../providers/reciters_controller.dart';
+import 'common.dart';
+import 'player.dart';
+import 'reciter_page.dart';
+
+/// The 114 surahs with names in the app language ([] while loading).
+List<SurahModel> listeningSurahs(BuildContext context, {bool listen = false}) {
+  final fromRecitations =
+      listen
+          ? context.select<RecitationsManager, List<SurahModel>>(
+            (m) => m.surahs,
+          )
+          : context.read<RecitationsManager>().surahs;
+  if (fromRecitations.isNotEmpty) return fromRecitations;
+  return listen
+      ? context.select<RecitorsProvider, List<SurahModel>>((p) => p.surahList)
+      : context.read<RecitorsProvider>().surahList;
+}
+
+SurahModel? surahById(List<SurahModel> surahs, int id) {
+  for (final s in surahs) {
+    if (s.id == id) return s;
+  }
+  return null;
+}
+
+/// Whether [surah] can play now: online, or saved on the device.
+bool canPlay(BuildContext context, Reciter reciter, int surahId) =>
+    context.listening.connectivity.isOnline ||
+    context.read<DownloadController>().singleSavedRecitation(
+          reciterId: reciter.id,
+          recitationId: surahId,
+        ) !=
+        null;
+
+bool isCurrentTrack(AudioPlayerProvider a, Reciter reciter, int surahId) =>
+    a.playingRecitor?.id == reciter.id && a.playingChapter?.id == surahId;
+
+/// Row tap: opens the player when [surah] is already loaded, otherwise
+/// plays it (or explains why it can't offline).
+Future<void> playOrOpen(
+  BuildContext context,
+  Reciter reciter,
+  SurahModel surah, {
+  Duration startAt = Duration.zero,
+  bool openPlayer = false,
+}) async {
+  final audio = context.read<AudioPlayerProvider>();
+  if (isCurrentTrack(audio, reciter, surah.id)) {
+    if (!audio.isPlaying) await audio.play();
+    if (context.mounted) await showFullPlayer(context);
+    return;
+  }
+  await play(context, reciter, surah, startAt: startAt);
+  if (openPlayer && context.mounted) await showFullPlayer(context);
+}
+
+/// Starts [surah] with [reciter] from [startAt].
+Future<bool> play(
+  BuildContext context,
+  Reciter reciter,
+  SurahModel surah, {
+  Duration startAt = Duration.zero,
+}) async {
+  if (!canPlay(context, reciter, surah.id)) {
+    showListeningToast(context, context.ls.needsConnection);
+    return false;
+  }
+  return playSurah(
+    context,
+    reciter: reciter,
+    surah: surah,
+    allSurahs: listeningSurahs(context),
+    startAt: startAt,
+  );
+}
+
+/// Play/pause button of a row.
+Future<void> togglePlay(
+  BuildContext context,
+  Reciter reciter,
+  SurahModel surah,
+) async {
+  final audio = context.read<AudioPlayerProvider>();
+  if (isCurrentTrack(audio, reciter, surah.id)) {
+    audio.isPlaying ? await audio.pause() : await audio.play();
+    return;
+  }
+  await play(context, reciter, surah);
+}
+
+/// Reciter groups of the loaded reciters.
+List<ReciterGroup> listeningGroups(
+  BuildContext context, {
+  bool listen = false,
+}) {
+  final reciters =
+      listen
+          ? context.select<RecitorsProvider, List<Reciter>>((p) => p.reciters)
+          : context.read<RecitorsProvider>().reciters;
+  return context.listening.groups(reciters);
+}
+
+ReciterGroup? groupOf(List<ReciterGroup> groups, Reciter reciter) {
+  for (final g in groups) {
+    if (g.recitations.any((r) => r.id == reciter.id)) return g;
+  }
+  return null;
+}
+
+ReciterGroup? groupByMainId(List<ReciterGroup> groups, int? mainId) {
+  for (final g in groups) {
+    if (g.mainReciterId == mainId) return g;
+  }
+  return null;
+}
+
+/// Opens a reciter's page inside the Listening navigator.
+Future<void> openReciter(
+  BuildContext context,
+  ReciterGroup group, {
+  Reciter? recitation,
+}) {
+  return Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => ReciterPage(group: group, initialRecitation: recitation),
+    ),
+  );
+}

@@ -26,15 +26,12 @@ class SpeedChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         width: 42,
-        alignment:Alignment.center,
+        alignment: Alignment.center,
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: context.colorScheme.primaryFixed,
-            width: 1,
-          ),
+          border: Border.all(color: context.colorScheme.primaryFixed, width: 1),
         ),
         child: Text(
           _label(speed),

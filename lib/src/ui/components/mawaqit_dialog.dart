@@ -43,13 +43,20 @@ class MawaqitDialog extends StatelessWidget {
               children: [
                 if (thirdButtonText != null)
                   TextButton(
-                    onPressed: onThirdButtonPressed ?? () => Navigator.pop(context),
-                    child: Text(thirdButtonText!, style: const TextStyle(color: Colors.grey)),
+                    onPressed:
+                        onThirdButtonPressed ?? () => Navigator.pop(context),
+                    child: Text(
+                      thirdButtonText!,
+                      style: const TextStyle(color: Colors.grey),
+                    ),
                   ),
                 if (cancelText != null)
                   TextButton(
                     onPressed: onCancelPressed ?? () => Navigator.pop(context),
-                    child: Text(cancelText!, style: const TextStyle(color: Colors.grey)),
+                    child: Text(
+                      cancelText!,
+                      style: const TextStyle(color: Colors.grey),
+                    ),
                   ),
                 TextButton(
                   key: const Key('mawaqit_dialog_on_yes_pressed'),

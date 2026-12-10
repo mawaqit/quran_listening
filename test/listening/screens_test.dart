@@ -1,0 +1,314 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mawaqit_quran_listening/mawaqit_quran_listening.dart';
+
+import '_harness.dart';
+
+void main() {
+  late ListeningTestEnv env;
+
+  setUp(() async {
+    env = ListeningTestEnv();
+    await env.setUp();
+  });
+
+  tearDown(() => env.tearDown());
+
+  Future<void> saveDownload(int reciterId, int surahId) async {
+    final f = File('${env.dir.path}/$reciterId-$surahId.mp3')
+      ..writeAsStringSync('x');
+    final raw =
+        json.decode(ReciterHiveManager().getDownloadedRecitation())
+            as Map<String, dynamic>;
+    (raw['$reciterId'] ??= <String, dynamic>{})['$surahId'] = f.path;
+    await ReciterHiveManager().recitationsBox.put(
+      DownloadedRecitationPath,
+      json.encode(raw),
+    );
+    await env.downloads.loadDownloadedRecitations();
+  }
+
+  group('Listening home', () {
+    testWidgets('first visit suggests Al-Kahf and voices', (tester) async {
+      await tester.pumpWidget(env.app(const ListeningHome()));
+      await settle(tester);
+      expect(
+        find.byKey(const Key('listening_first_visit_card')),
+        findsOneWidget,
+      );
+      expect(find.text('Al-Kahf'), findsOneWidget);
+      expect(find.text('Choose a voice'), findsOneWidget);
+      expect(find.byKey(const Key('listening_continue_card')), findsNothing);
+    });
+
+    testWidgets('history shows Continue listening and Recently played', (
+      tester,
+    ) async {
+      await tester.runAsync(
+        () => env.history.record(
+          reciterId: 3,
+          mainReciterId: 3,
+          surahId: 36,
+          position: const Duration(seconds: 40),
+          duration: const Duration(minutes: 12),
+          force: true,
+        ),
+      );
+      await tester.pumpWidget(env.app(const ListeningHome()));
+      await settle(tester);
+      expect(find.byKey(const Key('listening_continue_card')), findsOneWidget);
+      expect(find.text('Continue listening'), findsOneWidget);
+      expect(find.text('Ya-Sin'), findsOneWidget);
+      expect(find.text('Recently played'), findsOneWidget);
+      expect(find.text('Suggested reciters'), findsOneWidget);
+    });
+
+    testWidgets('offline shows the strip and only what plays offline', (
+      tester,
+    ) async {
+      env.online = false;
+      await tester.runAsync(() => saveDownload(1, 18));
+      await tester.pumpWidget(env.app(const ListeningHome()));
+      await tester.runAsync(() => env.controller.connectivity.refresh());
+      await settle(tester);
+      expect(find.byKey(const Key('listening_offline_strip')), findsOneWidget);
+      expect(find.text('Available offline'), findsOneWidget);
+      expect(find.text('Downloaded surahs'), findsOneWidget);
+      expect(find.text('Suggested reciters'), findsNothing);
+      expect(find.byKey(const Key('downloaded_card_1_18')), findsOneWidget);
+    });
+
+    testWidgets('failed reciters show the error card with Retry', (
+      tester,
+    ) async {
+      env.reciters
+        ..reciters = []
+        ..state = RecitersScreenState.failed;
+      await tester.pumpWidget(env.app(const ListeningHome()));
+      await settle(tester);
+      expect(find.byKey(const Key('listening_reciters_error')), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    });
+  });
+
+  group('Reciter page', () {
+    ReciterGroup group(int id) => env.controller
+        .groups(env.reciters.reciters)
+        .firstWhere((g) => g.primary.id == id);
+
+    testWidgets('partial reciter lists its surahs and the missing card', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(ReciterPage(group: group(2))));
+      await settle(tester);
+      expect(find.text('Partial Reciter'), findsWidgets);
+      expect(find.byKey(const Key('reciter_surah_1')), findsOneWidget);
+      expect(find.byKey(const Key('reciter_surah_18')), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('missing_surahs_card')),
+        200,
+        scrollable:
+            find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+      );
+      expect(find.text('Can’t find a surah?'), findsOneWidget);
+      expect(
+        find.text(
+          '111 surahs aren’t recorded by this reciter. Listen to those with another reciter.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('searching an unrecorded surah explains it', (tester) async {
+      await tester.pumpWidget(env.app(ReciterPage(group: group(2))));
+      await settle(tester);
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('reciter_surah_search')),
+          matching: find.byType(TextField),
+        ),
+        'kahf',
+      );
+      await settle(tester);
+      expect(
+        find.text('Al-Kahf isn’t recorded by this reciter'),
+        findsOneWidget,
+      );
+      expect(find.text('See reciters'), findsOneWidget);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('reciter_surah_search')),
+          matching: find.byType(TextField),
+        ),
+        'zzzz',
+      );
+      await settle(tester);
+      expect(find.text('No surah matches “zzzz”'), findsOneWidget);
+    });
+
+    testWidgets('missing card opens the sheet of unrecorded surahs', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(ReciterPage(group: group(2))));
+      await settle(tester);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('missing_surahs_card')),
+        200,
+        scrollable:
+            find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+      );
+      await tester.tap(find.byKey(const Key('missing_surahs_card')));
+      await settle(tester);
+      expect(find.text('Listen with another reciter'), findsOneWidget);
+      expect(find.byKey(const Key('missing_surah_3')), findsOneWidget);
+      expect(find.byKey(const Key('missing_surah_36')), findsNothing);
+    });
+
+    testWidgets('complete reciter has Download all and no missing card', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(ReciterPage(group: group(1))));
+      await settle(tester);
+      expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
+      expect(find.byKey(const Key('missing_surahs_card')), findsNothing);
+    });
+
+    testWidgets('heart toggles the favourite with a toast', (tester) async {
+      await tester.pumpWidget(env.app(ReciterPage(group: group(1))));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('favourite_1')));
+      await tester.pump();
+      expect(env.favourites.favoriteReciterUuids, ['1']);
+      expect(find.text('Mishary Alafasy added to favourites'), findsOneWidget);
+      await flushToasts(tester);
+    });
+  });
+
+  group('Reciters index', () {
+    testWidgets('loose search finds Alafasy from "Afasi"', (tester) async {
+      await tester.pumpWidget(env.app(const RecitersIndexScreen()));
+      await settle(tester);
+      expect(find.text('All reciters'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Afasi');
+      await settle(tester);
+      expect(find.byKey(const Key('reciter_row_1')), findsOneWidget);
+      expect(find.byKey(const Key('reciter_row_3')), findsNothing);
+      expect(find.text('1 reciters'), findsOneWidget);
+    });
+
+    testWidgets('A–Z ignores a leading Al-', (tester) async {
+      await tester.pumpWidget(env.app(const RecitersIndexScreen()));
+      await settle(tester);
+      final ys = [
+        for (final id in [3, 1, 2])
+          tester.getTopLeft(find.byKey(Key('reciter_row_$id'))).dy,
+      ];
+      // Abdul Rahman Al-Sudais, Mishary Alafasy, Partial Reciter.
+      expect(ys, orderedEquals([...ys]..sort()));
+    });
+
+    testWidgets('favourites chip without favourites explains the heart', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(const RecitersIndexScreen()));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('reciter_filter_favourites')));
+      await settle(tester);
+      expect(find.text('No favourite reciters yet'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('browse_all_reciters')));
+      await settle(tester);
+      expect(find.text('All reciters'), findsOneWidget);
+    });
+  });
+
+  group('Downloads', () {
+    testWidgets('empty state', (tester) async {
+      await tester.pumpWidget(env.app(const DownloadsScreen()));
+      await settle(tester);
+      expect(find.text('Nothing downloaded yet'), findsOneWidget);
+      expect(find.byKey(const Key('downloads_select')), findsNothing);
+    });
+
+    testWidgets('long-press selects and Delete asks to confirm', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await saveDownload(1, 18);
+        await saveDownload(3, 36);
+      });
+      await tester.pumpWidget(env.app(const DownloadsScreen()));
+      await settle(tester);
+      expect(find.byKey(const Key('download_row_1:18')), findsOneWidget);
+      expect(find.byKey(const Key('download_row_3:36')), findsOneWidget);
+
+      await tester.longPress(find.byKey(const Key('download_row_1:18')));
+      await settle(tester);
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(listeningHidesNavbar.value, isTrue);
+
+      await tester.tap(find.byKey(const Key('downloads_delete')));
+      await settle(tester);
+      expect(find.text('Delete 1 surahs?'), findsOneWidget);
+      // Cancel keeps everything; the deletion itself is covered by
+      // listening_controller_test (real file IO).
+      await tester.tap(find.byKey(const Key('listening_confirm_cancel')));
+      await settle(tester);
+      expect(find.text('Delete 1 surahs?'), findsNothing);
+      expect(find.byKey(const Key('download_row_1:18')), findsOneWidget);
+      expect(find.text('1 selected'), findsOneWidget);
+
+      // Back leaves selection mode before leaving the screen.
+      await tester.tap(find.byKey(const Key('downloads_cancel_select')));
+      await settle(tester);
+      expect(listeningHidesNavbar.value, isFalse);
+    });
+
+    testWidgets('Select all, then Deselect all', (tester) async {
+      await tester.runAsync(() async {
+        await saveDownload(1, 18);
+        await saveDownload(3, 36);
+      });
+      await tester.pumpWidget(env.app(const DownloadsScreen()));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('downloads_select')));
+      await settle(tester);
+      expect(find.text('Select surahs'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('downloads_select_all')));
+      await settle(tester);
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(find.text('Deselect all'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('downloads_cancel_select')));
+      await settle(tester);
+      expect(find.text('Downloads'), findsOneWidget);
+    });
+  });
+
+  testWidgets('Listening page shows home and pushes inside its navigator', (
+    tester,
+  ) async {
+    await tester.pumpWidget(env.app(const QuranListeningPage()));
+    await settle(tester);
+    expect(find.byType(ListeningHome), findsOneWidget);
+    await tester.tap(find.byKey(const Key('listening_home_search')));
+    await settle(tester);
+    expect(find.byType(RecitersIndexScreen), findsOneWidget);
+    await tester.tap(find.byKey(const Key('listening_screen_back')));
+    await settle(tester);
+    expect(find.byType(RecitersIndexScreen), findsNothing);
+    expect(find.byType(ListeningHome), findsOneWidget);
+  });
+}

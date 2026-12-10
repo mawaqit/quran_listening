@@ -41,6 +41,6 @@ class CircularButton extends StatelessWidget {
         ),
         child: svgIcon ?? Icon(icon, color: iconColor, size: iconSize),
       ),
-    ).semanticAction(context: context, label: label ?? "",);
+    ).semanticAction(context: context, label: label ?? "");
   }
 }

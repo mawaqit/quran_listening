@@ -14,11 +14,19 @@ class ReciterPhoto extends StatelessWidget {
     required this.mainReciterId,
     this.size = ListeningTokens.reciterPhoto,
     this.ring = false,
+    this.square = false,
+    this.alignment = const Alignment(0, -0.56),
   });
 
   final int? mainReciterId;
   final double size;
   final bool ring;
+
+  /// Unclipped square (the caller clips it), e.g. full-bleed cards.
+  final bool square;
+
+  /// Faces sit high in the photos: focus 50% / 22%.
+  final Alignment alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -26,24 +34,26 @@ class ReciterPhoto extends StatelessWidget {
       Assets.recitersDefaultAvatar,
       package: 'mawaqit_quran_listening',
       fit: BoxFit.cover,
+      alignment: alignment,
     );
     final cacheSize = (size * MediaQuery.devicePixelRatioOf(context)).round();
-    final photo = ClipOval(
-      child: SizedBox.square(
-        dimension: ring ? size - 6 : size,
-        child:
-            mainReciterId == null
-                ? fallback
-                : CachedNetworkImage(
-                  imageUrl: reciterPictureUrl(mainReciterId!),
-                  memCacheWidth: cacheSize,
-                  memCacheHeight: cacheSize,
-                  fit: BoxFit.cover,
-                  placeholder: (_, __) => fallback,
-                  errorWidget: (_, __, ___) => fallback,
-                ),
-      ),
+    final image = SizedBox.square(
+      dimension: ring ? size - 6 : size,
+      child:
+          mainReciterId == null
+              ? fallback
+              : CachedNetworkImage(
+                imageUrl: reciterPictureUrl(mainReciterId!),
+                memCacheWidth: cacheSize,
+                memCacheHeight: cacheSize,
+                fit: BoxFit.cover,
+                alignment: alignment,
+                placeholder: (_, __) => fallback,
+                errorWidget: (_, __, ___) => fallback,
+              ),
     );
+    if (square) return ExcludeSemantics(child: image);
+    final photo = ClipOval(child: image);
     if (!ring) return ExcludeSemantics(child: photo);
     return ExcludeSemantics(
       child: Container(

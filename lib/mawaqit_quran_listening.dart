@@ -41,19 +41,19 @@ export 'src/providers/play_pause_id_provider.dart';
 export 'src/providers/navigation_controller_v3.dart';
 export 'src/providers/recitation_controller.dart';
 
-
-
 // Pages
 export 'src/ui/pages/quran_listening_page.dart';
 export 'src/ui/pages/surah_page.dart';
 
-// Tabs
-export 'src/ui/pages/tabs/all_recitators_tab.dart';
-export 'src/ui/pages/tabs/downloaded_tab.dart';
-export 'src/ui/pages/tabs/liked_tab.dart';
+// Listening screens (redesign)
+export 'src/ui/listening/listening.dart';
 
 // Design system (Listening redesign)
 export 'src/ui/design/design.dart';
+
+// Listening data and state (redesign)
+export 'src/listening/listening.dart';
+export 'src/utils/listening_utils/surah_availability.dart';
 
 // Components
 export 'src/ui/components/circular_button.dart';
@@ -62,10 +62,6 @@ export 'src/ui/components/mawaqit_dialog.dart';
 export 'src/ui/components/svg_image_asset.dart';
 export 'src/ui/components/watch_playback_confirmation_bottom_sheet.dart';
 export 'src/ui/components/speed_chip.dart';
-
-// Utils
-export 'src/utils/listening_utils/fake_recitors_list.dart';
-export 'src/utils/listening_utils/fake_recitors_list_data.dart';
 
 // Extensions
 export 'src/extensions/theme_extension.dart';

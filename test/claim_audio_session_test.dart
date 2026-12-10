@@ -34,8 +34,11 @@ void main() {
     unawaited(start());
     await pumpEventQueue();
     expect(events, ['claim started, playing=false']);
-    expect(provider.audioPlayer.playing, isFalse,
-        reason: 'must not play while the other player still holds the slot');
+    expect(
+      provider.audioPlayer.playing,
+      isFalse,
+      reason: 'must not play while the other player still holds the slot',
+    );
 
     claimDone.complete();
     await pumpEventQueue();

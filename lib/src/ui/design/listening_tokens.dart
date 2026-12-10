@@ -12,6 +12,8 @@ abstract final class ListeningTokens {
   static const double radiusCard = 20;
   static const double radiusMiniPlayer = 22;
   static const double radiusSheet = 28;
+  static const double radiusBottomSheet = 24;
+  static const double radiusSearch = 14;
 
   // Spacing
   static const double pagePadding = 16;
@@ -52,13 +54,53 @@ abstract final class ListeningTokens {
 
 /// Accent tints used across the Listening screens.
 class ListeningColors {
-  const ListeningColors._(this.accent, this.isDark);
+  const ListeningColors._(this.accent, this.isDark, this._scheme);
 
-  factory ListeningColors.of(BuildContext context) =>
-      ListeningColors._(context.colorScheme.primary, context.isDark);
+  factory ListeningColors.of(BuildContext context) => ListeningColors._(
+    context.colorScheme.primary,
+    context.isDark,
+    context.colorScheme,
+  );
 
   final Color accent;
   final bool isDark;
+  final ColorScheme _scheme;
+
+  /// Cards, tiles, search bars and chips.
+  Color get raise => _scheme.surfaceContainer;
+
+  /// Glyph boxes and play discs on tiles.
+  Color get raise2 => _scheme.surfaceContainerHighest;
+
+  /// Primary, secondary and tertiary text.
+  Color get ink => _scheme.onSurface;
+  Color get ink2 => _scheme.onSurface.withValues(alpha: 0.78);
+  Color get ink3 => _scheme.onSurfaceVariant;
+
+  /// Text and icons on [accent].
+  Color get onAccent => _scheme.onPrimary;
+
+  /// Error text and the offline icon.
+  Color get bad => isDark ? const Color(0xFFFFB4AB) : const Color(0xFFB3261E);
+
+  /// Destructive buttons.
+  static const Color danger = Color(0xFFC62828);
+
+  /// Continue listening card ("folio") and mini player backgrounds.
+  Gradient get folio =>
+      isDark
+          ? const LinearGradient(colors: [Color(0xFF2B2242), Color(0xFF2B2242)])
+          : const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF5A12B4), Color(0xFF490094), Color(0xFF3B0079)],
+            stops: [0, 0.55, 1],
+          );
+  static const Gradient miniPlayer = RadialGradient(
+    center: Alignment(-0.8, -1),
+    radius: 2.2,
+    colors: [Color(0xFF6D1FC4), Color(0xFF490094), Color(0xFF33006A)],
+  );
 
   /// Fills of tinted chips and download circles.
   Color get tint7 => accent.withValues(alpha: isDark ? 0.16 : 0.07);

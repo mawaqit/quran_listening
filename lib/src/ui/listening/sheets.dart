@@ -1,0 +1,591 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../listening/listening_controller.dart';
+import '../../listening/listening_strings.dart';
+import '../../listening/reciter_group.dart';
+import '../../listening/surah_facts.dart';
+import '../../models/reciter.dart';
+import '../../models/surah_model.dart';
+import '../../providers/favorite_reciter.dart';
+import '../../providers/reciters_controller.dart';
+import '../../utils/listening_utils/surah_availability.dart';
+import '../design/listening_icons.dart';
+import '../design/listening_tokens.dart';
+import '../design/reciter_photo.dart';
+import 'actions.dart';
+import 'common.dart';
+import 'player.dart';
+import 'tiles.dart';
+
+/// Sheet listing the surahs [reciter] did not record (step 1), each opening
+/// the other reciters of that surah (step 2). [query] pre-filters step 1;
+/// [surah] opens straight on step 2 with a back button.
+Future<void> showMissingSurahsSheet(
+  BuildContext context,
+  Reciter reciter, {
+  String query = '',
+  SurahModel? surah,
+}) {
+  final host = context;
+  final controller = context.listening;
+  return showListeningSheet<void>(
+    context,
+    builder:
+        (_) => ChangeNotifierProvider<ListeningController>.value(
+          value: controller,
+          child: _MissingSheet(
+            host: host,
+            reciter: reciter,
+            initialQuery: query,
+            initialSurah: surah,
+            backToList: surah != null,
+          ),
+        ),
+  );
+}
+
+/// The player's reciter tile: other reciters of [surah], no back button.
+Future<void> showChangeReciterSheet(
+  BuildContext context,
+  SurahModel surah,
+  Reciter current,
+) {
+  final host = context;
+  final controller = context.listening;
+  return showListeningSheet<void>(
+    context,
+    builder:
+        (_) => ChangeNotifierProvider<ListeningController>.value(
+          value: controller,
+          child: _MissingSheet(
+            host: host,
+            reciter: current,
+            initialSurah: surah,
+            backToList: false,
+          ),
+        ),
+  );
+}
+
+double _sheetHeight(BuildContext context) {
+  final m = MediaQuery.of(context);
+  return m.size.height - m.padding.top - 40 - 22;
+}
+
+class _MissingSheet extends StatefulWidget {
+  const _MissingSheet({
+    required this.host,
+    required this.reciter,
+    this.initialQuery = '',
+    this.initialSurah,
+    required this.backToList,
+  });
+
+  final BuildContext host;
+  final Reciter reciter;
+  final String initialQuery;
+  final SurahModel? initialSurah;
+
+  /// Step 2 shows a back button to the list.
+  final bool backToList;
+
+  @override
+  State<_MissingSheet> createState() => _MissingSheetState();
+}
+
+class _MissingSheetState extends State<_MissingSheet> {
+  late final TextEditingController _listQuery = TextEditingController(
+    text: widget.initialQuery,
+  );
+  final TextEditingController _reciterQuery = TextEditingController();
+  late SurahModel? _surah = widget.initialSurah;
+
+  @override
+  void dispose() {
+    _listQuery.dispose();
+    _reciterQuery.dispose();
+    super.dispose();
+  }
+
+  Future<void> _playWith(Reciter reciter, SurahModel surah) async {
+    final host = widget.host;
+    Navigator.of(context).pop();
+    if (!host.mounted) return;
+    final started = await play(host, reciter, surah);
+    if (started && host.mounted) await showFullPlayer(host);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: _sheetHeight(context),
+      child: _surah == null ? _step1(context) : _step2(context, _surah!),
+    );
+  }
+
+  Widget _step1(BuildContext context) {
+    final ls = context.ls;
+    final c = ListeningColors.of(context);
+    final surahs = listeningSurahs(context, listen: true);
+    final reciters = context.select<RecitorsProvider, List<Reciter>>(
+      (p) => p.reciters,
+    );
+    final index = context.listening.surahIndex(reciters);
+    final missing = [
+      for (final id in widget.reciter.missingSurahIds)
+        if (surahById(surahs, id) case final s?) s,
+    ];
+    final q = _listQuery.text;
+    final shown = missing.where((s) => surahMatches(s, q)).toList();
+    return Column(
+      children: [
+        ListeningSheetHeader(
+          title: ls.missingSheetTitle,
+          sub: Text.rich(
+            _boldName(
+              ls.missingSheetSub(missing.length, '\u0000'),
+              widget.reciter.reciterName,
+              TextStyle(color: c.ink2, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+        ListeningSearchBar(
+          controller: _listQuery,
+          hint: ls.searchSurah,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child:
+              shown.isEmpty
+                  ? ListeningNoHit(
+                    title: ls.noSurahMatches(q),
+                    sub: ls.noSurahMatchesSub,
+                  )
+                  : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    itemCount: shown.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, i) {
+                      final s = shown[i];
+                      final best = index.bestFor(
+                        s.id,
+                        exceptMainReciterId: widget.reciter.mainReciterId,
+                      );
+                      return ListeningSurahTile(
+                        key: Key('missing_surah_${s.id}'),
+                        surah: s,
+                        subtitle: ls.versesCount(surahVerseCount(s.id)),
+                        dimmed: best == null || !canPlay(context, best, s.id),
+                        onTap: () {
+                          if (best == null) return;
+                          _playWith(best, s);
+                        },
+                      );
+                    },
+                  ),
+        ),
+      ],
+    );
+  }
+
+  Widget _step2(BuildContext context, SurahModel surah) {
+    final ls = context.ls;
+    final reciters = context.select<RecitorsProvider, List<Reciter>>(
+      (p) => p.reciters,
+    );
+    final favourites = context.watch<FavoriteReciter>().favoriteReciterUuids;
+    final index = context.listening.surahIndex(reciters);
+    final seen = <int>{};
+    final others = <Reciter>[
+      for (final r in index.otherRecitersFor(
+        surah.id,
+        exceptReciterId: widget.reciter.id,
+        exceptMainReciterId: widget.reciter.mainReciterId,
+      ))
+        if (seen.add(r.mainReciterId ?? -r.id)) r,
+    ];
+    bool fav(Reciter r) => favourites.contains('${r.id}');
+    others.sort((a, b) {
+      final f = (fav(a) ? 0 : 1).compareTo(fav(b) ? 0 : 1);
+      if (f != 0) return f;
+      return reciterSortKey(
+        a.reciterName,
+      ).compareTo(reciterSortKey(b.reciterName));
+    });
+    final q = _reciterQuery.text;
+    final shown =
+        others.where((r) => reciterNameMatches(r.reciterName, q)).toList();
+    final list =
+        shown.isNotEmpty || q.isEmpty
+            ? shown
+            : others
+                .where((r) => reciterNameMatches(r.reciterName, q, loose: true))
+                .toList();
+    return Column(
+      children: [
+        ListeningSheetHeader(
+          title: surahTitle(surah),
+          sub: Text(ls.recitersCount(others.length)),
+          onBack:
+              widget.backToList || widget.initialSurah == null
+                  ? () => setState(() {
+                    _surah = null;
+                    _reciterQuery.clear();
+                  })
+                  : null,
+        ),
+        ListeningSearchBar(
+          controller: _reciterQuery,
+          hint: ls.searchReciters,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child:
+              list.isEmpty
+                  ? ListeningNoHit(
+                    title: ls.noReciterMatches(q),
+                    sub: ls.noReciterMatchesSub,
+                  )
+                  : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    itemCount: list.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder:
+                        (context, i) => _ReciterTile(
+                          reciter: list[i],
+                          onTap: () => _playWith(list[i], surah),
+                        ),
+                  ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Puts [name] in [nameStyle] where [template] has the \u0000 marker.
+TextSpan _boldName(String template, String name, TextStyle nameStyle) {
+  final parts = template.split('\u0000');
+  return TextSpan(
+    children: [
+      TextSpan(text: parts.first),
+      if (parts.length > 1) ...[
+        TextSpan(text: name, style: nameStyle),
+        TextSpan(text: parts.sublist(1).join()),
+      ],
+    ],
+  );
+}
+
+class _ReciterTile extends StatelessWidget {
+  const _ReciterTile({required this.reciter, required this.onTap});
+  final Reciter reciter;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ListeningColors.of(context);
+    return Material(
+      color: c.raise,
+      borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
+      child: InkWell(
+        key: Key('other_reciter_${reciter.id}'),
+        borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
+        onTap: onTap,
+        child: SizedBox(
+          height: 64,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                ReciterPhoto(mainReciterId: reciter.mainReciterId, size: 48),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        reciter.reciterName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: c.ink,
+                        ),
+                      ),
+                      Text(
+                        recitationShortLabel(reciter),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: c.ink3),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ----------------------------------------------------------- recitation sheet
+
+/// Radio list of a reciter's recitations. Returns the picked one.
+Future<Reciter?> showRecitationSheet(
+  BuildContext context,
+  ReciterGroup group,
+  Reciter current,
+) {
+  return showListeningSheet<Reciter>(
+    context,
+    builder: (context) => _RecitationSheet(group: group, current: current),
+  );
+}
+
+class _RecitationSheet extends StatelessWidget {
+  const _RecitationSheet({required this.group, required this.current});
+  final ReciterGroup group;
+  final Reciter current;
+
+  String? _explanation(ListeningStrings ls) {
+    final labels = group.recitations.map(recitationShortLabel).toList();
+    final riwayat = labels.map((l) => l.split(' · ').first).toSet();
+    final mujawwad = labels.any((l) => l.toLowerCase().contains('mujawwad'));
+    if (mujawwad && riwayat.length > 1) {
+      return ls.recitationExplainBoth;
+    }
+    if (mujawwad) {
+      return ls.recitationExplainMujawwad;
+    }
+    if (riwayat.length > 1) {
+      return ls.recitationExplainRiwayat;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ListeningColors.of(context);
+    final ls = context.ls;
+    final explain = _explanation(ls);
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                ls.chooseRecitation,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
+                ),
+              ),
+            ),
+            if (explain != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                explain,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: c.ink3),
+              ),
+            ],
+            const SizedBox(height: 14),
+            for (final r in group.recitations) ...[
+              _RecitationRow(
+                reciter: r,
+                selected: r.id == current.id,
+                onTap: () => Navigator.of(context).pop(r),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RecitationRow extends StatelessWidget {
+  const _RecitationRow({
+    required this.reciter,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Reciter reciter;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ListeningColors.of(context);
+    final ls = context.ls;
+    final label = recitationShortLabel(reciter);
+    final parts = label.split(' · ');
+    final riwaya = parts.first;
+    final style = parts.length > 1 ? parts[1] : null;
+    final isMujawwad = style?.toLowerCase().contains('mujawwad') ?? false;
+    final count = reciter.availableSurahCount;
+    final countText =
+        count == 0 || count >= kTotalQuranSurahs
+            ? ls.recitationAllSurahs(kTotalQuranSurahs)
+            : ls.recitationSomeSurahs(count, kTotalQuranSurahs);
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      button: true,
+      label: '$label, $countText',
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? c.tint12 : c.raise,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
+          side: BorderSide(
+            color: selected ? c.accent : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: InkWell(
+          key: Key('recitation_${reciter.id}'),
+          borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              riwaya,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: c.ink,
+                              ),
+                            ),
+                            if (style != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isMujawwad ? c.accent : c.tint12,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  style,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: isMujawwad ? c.onAccent : c.accent,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          countText,
+                          style: TextStyle(fontSize: 12, color: c.ink3),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected ? c.accent : Colors.transparent,
+                      border: Border.all(
+                        color: selected ? c.accent : c.ink3,
+                        width: 1.5,
+                      ),
+                      boxShadow: [
+                        if (selected)
+                          BoxShadow(color: c.tint22, spreadRadius: 4),
+                      ],
+                    ),
+                    child:
+                        selected
+                            ? Icon(
+                              ListeningIcons.check,
+                              size: 12,
+                              color: c.onAccent,
+                            )
+                            : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------- confirms
+
+Future<bool> showDownloadAllConfirm(
+  BuildContext context, {
+  required int count,
+  required String reciterName,
+}) async {
+  final ls = context.ls;
+  final ok = await showListeningSheet<bool>(
+    context,
+    builder:
+        (context) => ListeningConfirm(
+          icon: ListeningIcons.download,
+          title: ls.downloadAllQuestion,
+          body: ls.downloadAllBody(count, reciterName),
+          confirmLabel: ls.download,
+          onConfirm: () => Navigator.of(context).pop(true),
+        ),
+  );
+  return ok ?? false;
+}
+
+Future<bool> showDeleteConfirm(
+  BuildContext context, {
+  required int count,
+  required bool all,
+}) async {
+  final ls = context.ls;
+  final ok = await showListeningSheet<bool>(
+    context,
+    builder:
+        (context) => ListeningConfirm(
+          icon: ListeningIcons.delete,
+          danger: true,
+          title: all ? ls.deleteAllQuestion : ls.deleteSelectedQuestion(count),
+          body: ls.deleteBody(count),
+          confirmLabel: all ? ls.deleteAll : ls.delete,
+          onConfirm: () => Navigator.of(context).pop(true),
+        ),
+  );
+  return ok ?? false;
+}

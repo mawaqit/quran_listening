@@ -22,6 +22,7 @@ class ProgressPlayButton extends StatelessWidget {
     this.trackColor,
     this.iconColor,
     this.isBuffering = false,
+    this.discColor,
   });
 
   final bool isPlaying;
@@ -33,6 +34,9 @@ class ProgressPlayButton extends StatelessWidget {
   final Color? trackColor;
   final Color? iconColor;
   final bool isBuffering;
+
+  /// Fill of the disc inside the ring (none by default).
+  final Color? discColor;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +71,16 @@ class ProgressPlayButton extends StatelessWidget {
                           ),
                     ),
                   ),
+                  if (discColor != null)
+                    Padding(
+                      padding: EdgeInsets.all(size * 0.1),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: discColor,
+                        ),
+                      ),
+                    ),
                   Center(
                     child:
                         isBuffering
