@@ -231,9 +231,9 @@ void main() {
     });
   });
 
-  test('SurahGlyph uses the reading banner ligature', () {
-    expect(SurahGlyph.ligatureFor(1), 'surah001');
-    expect(SurahGlyph.ligatureFor(114), 'surah114');
+  test('SurahGlyph uses the name-only glyphs, not "سورة"', () {
+    expect(SurahGlyph.glyphFor(1), '\uE001');
+    expect(SurahGlyph.glyphFor(114), '\uE072');
   });
 
   testWidgets('GlassTopBar centres the title between leading and trailing', (

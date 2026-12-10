@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// A surah's name in calligraphy, from the host app's `surahName` font
-/// (ligature `surahNNN`, the prototype's `glyph(n)`).
+/// A surah's name in calligraphy, from the host app's `surahName` font.
+///
+/// The font draws each name alone at U+E000 + the surah number (U+E000
+/// itself is the word "سورة"). The `surahNNN` ligature is avoided: it can
+/// come out with "سورة" under the name.
 class SurahGlyph extends StatelessWidget {
   const SurahGlyph({
     super.key,
@@ -18,18 +21,15 @@ class SurahGlyph extends StatelessWidget {
   /// CSS `line-height` of the glyph: 1 on cards and rows, .8 in the player.
   final double lineHeight;
 
-  static String ligatureFor(int surahId) =>
-      'surah${surahId.toString().padLeft(3, '0')}';
+  static String glyphFor(int surahId) => String.fromCharCode(0xE000 + surahId);
 
   @override
   Widget build(BuildContext context) {
     return ExcludeSemantics(
       child: Text(
-        ligatureFor(surahId),
+        glyphFor(surahId),
         textDirection: TextDirection.rtl,
-        // One line at its natural width, like the prototype's `.sn`: in a
-        // narrow box a wrap breaks the ligature and shows "سورة" under the
-        // name.
+        // One line at its natural width, like the prototype's `.sn`.
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.visible,
@@ -39,11 +39,6 @@ class SurahGlyph extends StatelessWidget {
           height: lineHeight,
           leadingDistribution: TextLeadingDistribution.even,
           color: color ?? DefaultTextStyle.of(context).style.color,
-          // Same spacing fix the reading banner uses for these three names.
-          letterSpacing:
-              surahId == 17 || surahId == 98 || surahId == 113
-                  ? size * 0.27
-                  : 0,
         ),
       ),
     );
