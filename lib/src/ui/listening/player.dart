@@ -1168,7 +1168,13 @@ class _MiniCard extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 8),
+                              // Playing: Previous and Next around Play, dimmed
+                              // at the ends of the queue. Paused: Close.
+                              if (playing) ...[
+                                _MiniSkip(player: player, audio: audio),
+                                const SizedBox(width: 2),
+                              ],
                               _MiniPlayButton(
                                 playing: playing,
                                 buffering: buffering,
@@ -1182,32 +1188,32 @@ class _MiniCard extends StatelessWidget {
                                     () =>
                                         playing ? audio.pause() : audio.play(),
                               ),
-                              const SizedBox(width: 12),
-                              Semantics(
-                                button: true,
-                                label: playing ? ls.nextSurah : ls.closePlayer,
-                                excludeSemantics: true,
-                                child: InkResponse(
-                                  key: const Key('mini_end_button'),
-                                  radius: 22,
-                                  onTap:
-                                      playing
-                                          ? (player.hasNext
-                                              ? audio.seekToNextSafe
-                                              : () {})
-                                          : audio.disposePlayer,
-                                  child: SizedBox.square(
-                                    dimension: 44,
-                                    child: Icon(
-                                      playing
-                                          ? ListeningIcons.next
-                                          : ListeningIcons.close,
-                                      size: playing ? 20 : 14,
-                                      color: white,
+                              const SizedBox(width: 2),
+                              if (playing)
+                                _MiniSkip(
+                                  player: player,
+                                  audio: audio,
+                                  next: true,
+                                )
+                              else
+                                Semantics(
+                                  button: true,
+                                  label: ls.closePlayer,
+                                  excludeSemantics: true,
+                                  child: InkResponse(
+                                    key: const Key('mini_end_button'),
+                                    radius: 22,
+                                    onTap: audio.disposePlayer,
+                                    child: const SizedBox.square(
+                                      dimension: 40,
+                                      child: Icon(
+                                        ListeningIcons.close,
+                                        size: 14,
+                                        color: white,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
                             ],
                           );
                         },
@@ -1489,4 +1495,83 @@ class _ArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ArcPainter old) => old.color != color;
+}
+
+/// The mini player's Previous / Next: 40px, white, at 30% when there is
+/// nothing to go to (queue start or end; Previous also restarts the surah
+/// past 5s, as in the full player).
+class _MiniSkip extends StatelessWidget {
+  const _MiniSkip({
+    required this.player,
+    required this.audio,
+    this.next = false,
+  });
+
+  final AudioPlayer player;
+  final AudioPlayerProvider audio;
+  final bool next;
+
+  @override
+  Widget build(BuildContext context) {
+    final ls = context.ls;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return StreamBuilder<bool>(
+      stream:
+          next
+              ? player.sequenceStateStream.map((_) => _hasNext()).distinct()
+              : player.positionStream.map((_) => _hasPrevious()).distinct(),
+      initialData: next ? _hasNext() : _hasPrevious(),
+      builder: (context, snap) {
+        final enabled = snap.data ?? false;
+        final VoidCallback? onTap =
+            !enabled
+                ? null
+                : next
+                ? audio.seekToNextSafe
+                : () {
+                  if (player.position > const Duration(seconds: 5)) {
+                    audio.restartCurrent();
+                  } else {
+                    audio.seekToPreviousSafe();
+                  }
+                };
+        return Semantics(
+          button: true,
+          enabled: enabled,
+          label: next ? ls.nextSurah : ls.previousSurah,
+          excludeSemantics: true,
+          child: Opacity(
+            opacity: enabled ? 1 : 0.3,
+            child: InkResponse(
+              key: Key(next ? 'mini_end_button' : 'mini_previous'),
+              radius: 20,
+              onTap: onTap,
+              child: SizedBox.square(
+                dimension: 40,
+                child: Transform.flip(
+                  flipX: rtl,
+                  child: Icon(
+                    next ? ListeningIcons.next : ListeningIcons.previous,
+                    size: 20,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  bool _hasNext() {
+    final seq = player.sequenceState;
+    final i = seq.currentIndex;
+    return i != null && i < seq.sequence.length - 1;
+  }
+
+  bool _hasPrevious() {
+    final i = player.sequenceState.currentIndex;
+    return (i != null && i > 0) || player.position > const Duration(seconds: 5);
+  }
 }
