@@ -225,6 +225,23 @@ void main() {
       );
     });
 
+    testWidgets('opening the playing reciter scrolls to the playing surah', (
+      tester,
+    ) async {
+      env.audio
+        ..playingRecitor = fakeReciters().first
+        ..playingChapter = fakeSurahs()[59];
+      await tester.pumpWidget(env.app(ReciterPage(group: group(1))));
+      await settle(tester);
+      final row = find.byKey(const Key('reciter_surah_60'));
+      expect(row, findsOneWidget);
+      final view = tester.getRect(find.byType(CustomScrollView));
+      final rect = tester.getRect(row);
+      expect(rect.top, greaterThanOrEqualTo(view.top));
+      expect(rect.bottom, lessThanOrEqualTo(view.bottom));
+      expect(find.byKey(const Key('reciter_surah_1')), findsNothing);
+    });
+
     testWidgets('searching an unrecorded surah explains it', (tester) async {
       await tester.pumpWidget(env.app(ReciterPage(group: group(2))));
       await settle(tester);

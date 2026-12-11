@@ -44,14 +44,23 @@ class _ReciterPageState extends State<ReciterPage> {
   Timer? _switching;
   late Reciter _recitation;
 
+  /// The playing surah's row, to bring it into view on opening.
+  final _currentRow = GlobalKey();
+  List<SurahModel> _shown = const [];
+  bool _revealedCurrent = false;
+
   @override
   void initState() {
     super.initState();
     final chosen = context.listening.chosenRecitationId(
       widget.group.mainReciterId,
     );
+    // Opening the reciter who is playing: their playing recitation, so the
+    // playing surah is in the list.
+    final playingId = context.read<AudioPlayerProvider>().playingRecitor?.id;
     _recitation =
         widget.initialRecitation ??
+        (playingId == null ? null : widget.group.recitationById(playingId)) ??
         (chosen == null ? null : widget.group.recitationById(chosen)) ??
         widget.group.primary;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -119,6 +128,40 @@ class _ReciterPageState extends State<ReciterPage> {
   }
 
   static const _headerSwitch = Duration(milliseconds: 240);
+
+  /// Once, when the list first shows: scroll to the surah playing (or
+  /// paused) for this recitation. Rows further down aren't built yet, so it
+  /// jumps near it by the row height, then lines it up a third of the way
+  /// down the list.
+  void _revealCurrent() {
+    if (_revealedCurrent || _shown.isEmpty) return;
+    _revealedCurrent = true;
+    final audio = context.read<AudioPlayerProvider>();
+    final index = _shown.indexWhere(
+      (s) => isCurrentTrack(audio, _recitation, s.id),
+    );
+    if (index <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      position.jumpTo(
+        (index * (_rowExtent() ?? 72.0)).clamp(0.0, position.maxScrollExtent),
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final row = _currentRow.currentContext;
+        if (!mounted || row == null) return;
+        Scrollable.ensureVisible(row, alignment: 0.3);
+      });
+    });
+  }
+
+  /// A row plus its 8px gap, measured from the first row on screen.
+  double? _rowExtent() {
+    final first = _firstRow.currentContext?.size?.height;
+    return first == null ? null : first + 8;
+  }
+
+  final _firstRow = GlobalKey();
 
   Future<void> _pickRecitation() async {
     final picked = await showRecitationSheet(
@@ -398,6 +441,8 @@ class _ReciterPageState extends State<ReciterPage> {
       ];
     }
     final audio = context.watch<AudioPlayerProvider>();
+    _shown = q.isEmpty ? hits : const [];
+    _revealCurrent();
     return [
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
@@ -407,7 +452,7 @@ class _ReciterPageState extends State<ReciterPage> {
           itemBuilder: (context, i) {
             final s = hits[i];
             final current = isCurrentTrack(audio, _recitation, s.id);
-            return ListeningSurahTile(
+            final tile = ListeningSurahTile(
               reciterPage: true,
               key: Key('reciter_surah_${s.id}'),
               surah: s,
@@ -418,6 +463,15 @@ class _ReciterPageState extends State<ReciterPage> {
               onTap: () => playOrOpen(context, _recitation, s),
               onPlayPause: () => togglePlay(context, _recitation, s),
               download: SurahDownloadControl(reciter: _recitation, surah: s),
+            );
+            return KeyedSubtree(
+              key:
+                  current
+                      ? _currentRow
+                      : i == 0
+                      ? _firstRow
+                      : null,
+              child: tile,
             );
           },
         ),

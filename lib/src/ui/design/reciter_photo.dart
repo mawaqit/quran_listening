@@ -29,27 +29,39 @@ class ReciterPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = Image.asset(
-      Assets.recitersDefaultAvatar,
-      package: 'mawaqit_quran_listening',
-      fit: BoxFit.cover,
-      alignment: alignment,
+    // The default avatar is a transparent drawing with room around the
+    // figure: on a filled disc and enlarged, it reads as a photo of the
+    // same size as the others (no small figure lost against the page).
+    final c = ListeningColors.of(context);
+    final fallback = ColoredBox(
+      color: Color.alphaBlend(c.tint22, c.raise2),
+      child: Transform.scale(
+        scale: 1.2,
+        alignment: Alignment.bottomCenter,
+        child: Image.asset(
+          Assets.recitersDefaultAvatar,
+          package: 'mawaqit_quran_listening',
+          fit: BoxFit.cover,
+        ),
+      ),
     );
     final cacheSize = (size * MediaQuery.devicePixelRatioOf(context)).round();
     final image = SizedBox.square(
       dimension: ring ? size - 6 : size,
-      child:
-          mainReciterId == null
-              ? fallback
-              : CachedNetworkImage(
-                imageUrl: reciterPictureUrl(mainReciterId!),
-                memCacheWidth: cacheSize,
-                memCacheHeight: cacheSize,
-                fit: BoxFit.cover,
-                alignment: alignment,
-                placeholder: (_, __) => fallback,
-                errorWidget: (_, __, ___) => fallback,
-              ),
+      child: ClipRect(
+        child:
+            mainReciterId == null
+                ? fallback
+                : CachedNetworkImage(
+                  imageUrl: reciterPictureUrl(mainReciterId!),
+                  memCacheWidth: cacheSize,
+                  memCacheHeight: cacheSize,
+                  fit: BoxFit.cover,
+                  alignment: alignment,
+                  placeholder: (_, __) => fallback,
+                  errorWidget: (_, __, ___) => fallback,
+                ),
+      ),
     );
     if (square) return ExcludeSemantics(child: image);
     final photo = ClipOval(child: image);
