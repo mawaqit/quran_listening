@@ -49,6 +49,8 @@ const Map<String, String> kNewListeningStrings = {
   'listening_download_all_question': 'Download all surahs?',
   'listening_download_all_body':
       '{n} surahs by {r} will be saved for offline listening.',
+  'listening_download_all_body_one':
+      '1 surah by {r} will be saved for offline listening.',
   'listening_downloading_percent': 'Downloading {p}%',
   'listening_download_started': 'Downloading {s}…',
   'listening_download_cancelled': 'Download of {s} cancelled',
@@ -69,6 +71,8 @@ const Map<String, String> kNewListeningStrings = {
   'listening_missing_card_title': 'Can’t find a surah?',
   'listening_missing_card_sub':
       '{n} surahs aren’t recorded by this reciter. Listen to those with another reciter.',
+  'listening_missing_card_sub_one':
+      '1 surah isn’t recorded by this reciter. Listen to it with another reciter.',
   'listening_missing_card_cta': 'See surahs',
   'listening_missing_many_title':
       '{n} matching surahs aren’t recorded by this reciter',
@@ -77,9 +81,12 @@ const Map<String, String> kNewListeningStrings = {
   'listening_missing_one_title': '{s} isn’t recorded by this reciter',
   'listening_missing_one_sub':
       '{n} other reciters have recorded it. Tap to choose one.',
+  'listening_missing_one_sub_one':
+      '1 other reciter has recorded it. Tap to listen.',
   'listening_missing_one_cta': 'See reciters',
   'listening_missing_sheet_title': 'Listen with another reciter',
   'listening_missing_sheet_sub': '{n} surahs not recorded by {r}',
+  'listening_missing_sheet_sub_one': '1 surah not recorded by {r}',
   'listening_change_reciter': 'Change reciter: {r}',
   'listening_minimise_player': 'Minimise player',
   'listening_repeat_off': 'Repeat off',
@@ -100,10 +107,14 @@ const Map<String, String> kNewListeningStrings = {
   'listening_delete': 'Delete',
   'listening_delete_all': 'Delete all',
   'listening_delete_selected_question': 'Delete {n} surahs?',
+  'listening_delete_selected_question_one': 'Delete 1 surah?',
   'listening_delete_all_question': 'Delete all downloads?',
   'listening_delete_body':
       '{n} surahs will be removed from this phone. You can download them again anytime.',
+  'listening_delete_body_one':
+      '1 surah will be removed from this phone. You can download it again anytime.',
   'listening_deleted_n': '{n} surahs deleted',
+  'listening_deleted_n_one': '1 surah deleted',
   'listening_downloads_empty': 'Nothing downloaded yet',
   'listening_downloads_empty_sub':
       'Use Download in the player or on a reciter page. Downloaded surahs play offline.',
@@ -127,6 +138,15 @@ class ListeningStrings {
     args.forEach((k, v) => s = s.replaceAll('{$k}', '$v'));
     return s;
   }
+
+  /// [_f] with the `_one` wording when [n] is 1 and the key has one.
+  static String _n(String key, int n, [Map<String, Object> args = const {}]) =>
+      _f(
+        n == 1 && kNewListeningStrings.containsKey('${key}_one')
+            ? '${key}_one'
+            : key,
+        {'n': n, ...args},
+      );
 
   // Existing keys.
   String get listening => _tr.listening;
@@ -192,7 +212,7 @@ class ListeningStrings {
   String get downloadAll => _f('listening_download_all');
   String get downloadAllQuestion => _f('listening_download_all_question');
   String downloadAllBody(int n, String r) =>
-      _f('listening_download_all_body', {'n': n, 'r': r});
+      _n('listening_download_all_body', n, {'r': r});
   String downloadingPercent(int p) =>
       _f('listening_downloading_percent', {'p': p});
   String downloadStarted(String s) =>
@@ -217,18 +237,18 @@ class ListeningStrings {
   String recitationSomeSurahs(int a, int b) =>
       _f('listening_recitation_some_surahs', {'a': a, 'b': b});
   String get missingCardTitle => _f('listening_missing_card_title');
-  String missingCardSub(int n) => _f('listening_missing_card_sub', {'n': n});
+  String missingCardSub(int n) => _n('listening_missing_card_sub', n);
   String get missingCardCta => _f('listening_missing_card_cta');
   String missingManyTitle(int n) =>
       _f('listening_missing_many_title', {'n': n});
   String get missingManySub => _f('listening_missing_many_sub');
   String missingOneTitle(String s) =>
       _f('listening_missing_one_title', {'s': s});
-  String missingOneSub(int n) => _f('listening_missing_one_sub', {'n': n});
+  String missingOneSub(int n) => _n('listening_missing_one_sub', n);
   String get missingOneCta => _f('listening_missing_one_cta');
   String get missingSheetTitle => _f('listening_missing_sheet_title');
   String missingSheetSub(int n, String r) =>
-      _f('listening_missing_sheet_sub', {'n': n, 'r': r});
+      _n('listening_missing_sheet_sub', n, {'r': r});
   String changeReciter(String r) => _f('listening_change_reciter', {'r': r});
   String get minimisePlayer => _f('listening_minimise_player');
   String get repeatOff => _f('listening_repeat_off');
@@ -249,10 +269,10 @@ class ListeningStrings {
   String get delete => _f('listening_delete');
   String get deleteAll => _f('listening_delete_all');
   String deleteSelectedQuestion(int n) =>
-      _f('listening_delete_selected_question', {'n': n});
+      _n('listening_delete_selected_question', n);
   String get deleteAllQuestion => _f('listening_delete_all_question');
-  String deleteBody(int n) => _f('listening_delete_body', {'n': n});
-  String deletedN(int n) => _f('listening_deleted_n', {'n': n});
+  String deleteBody(int n) => _n('listening_delete_body', n);
+  String deletedN(int n) => _n('listening_deleted_n', n);
   String get downloadsEmpty => _f('listening_downloads_empty');
   String get downloadsEmptySub => _f('listening_downloads_empty_sub');
   String get browseReciters => _f('listening_browse_reciters');

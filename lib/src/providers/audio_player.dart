@@ -68,7 +68,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
     // Repeat song when completed
     Log.i('audio starts now');
 
-    SchedulerBinding.instance.addPostFrameCallback((duration){
+    SchedulerBinding.instance.addPostFrameCallback((duration) {
       if (!mounted) return;
       audioManager = context.read<AudioPlayerProvider>();
       final audioPlayer = audioManager.audioPlayer;
@@ -76,7 +76,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
       if (widget.playerType == audioManager.playerType) {
         if (widget.playerType == PlayerType.allSavedSurahs) {
           if (widget.reciterFromAllSaved?.id ==
-              audioManager.currentReciterDetail?.id &&
+                  audioManager.currentReciterDetail?.id &&
               widget.chapter.id == audioManager.playingChapter?.id) {
             ///Already Playing the same Chapter from Same Section
             audioManager.play();
@@ -89,7 +89,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
           } else {
             ///Playing Other Chapter
             int chapterIndex = audioManager.chapters.indexWhere(
-                  (element) => element.id == widget.chapter.id,
+              (element) => element.id == widget.chapter.id,
             );
             if (chapterIndex != -1) {
               final downloadedManager = context.read<DownloadController>();
@@ -162,7 +162,7 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
             } else {
               ///Playing Other Chapter
               int chapterIndex = audioManager.chapters.indexWhere(
-                    (element) => element.id == widget.chapter.id,
+                (element) => element.id == widget.chapter.id,
               );
               if (chapterIndex != -1) {
                 ///Playing Other Surah/Chapter from same sectoin
@@ -574,8 +574,11 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                                 width: audioPlayer.shuffleModeEnabled ? 30 : 20,
                               ),
                               onPressed: () async {
-                                final newShuffleState = !audioPlayer.shuffleModeEnabled;
-                                await audioPlayer.setShuffleModeEnabled(newShuffleState);
+                                final newShuffleState =
+                                    !audioPlayer.shuffleModeEnabled;
+                                await audioPlayer.setShuffleModeEnabled(
+                                  newShuffleState,
+                                );
                                 // When enabling shuffle, ensure the sequence is actually shuffled
                                 if (newShuffleState) {
                                   await audioPlayer.shuffle();
@@ -584,7 +587,8 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                             ),
 
                             Visibility(
-                              visible: audioPlayer.shuffleModeEnabled ||
+                              visible:
+                                  audioPlayer.shuffleModeEnabled ||
                                   audioManager.playingChapterIndex != 0,
                               maintainState: true,
                               maintainAnimation: true,
@@ -630,7 +634,8 @@ class QuranAudioPlayerState extends State<QuranAudioPlayer> {
                             ),
 
                             Visibility(
-                              visible: audioPlayer.shuffleModeEnabled ||
+                              visible:
+                                  audioPlayer.shuffleModeEnabled ||
                                   audioManager.nextChapter != null,
                               maintainState: true,
                               maintainAnimation: true,
@@ -840,9 +845,10 @@ class FloatingQuranPlayer extends StatelessWidget {
                         },
                       ),
 
-                            Visibility(
-                              visible: audioPlayer.shuffleModeEnabled ||
-                                  audioManager.nextChapter != null,
+                      Visibility(
+                        visible:
+                            audioPlayer.shuffleModeEnabled ||
+                            audioManager.nextChapter != null,
                         maintainState: true,
                         maintainAnimation: true,
                         maintainSize: true,

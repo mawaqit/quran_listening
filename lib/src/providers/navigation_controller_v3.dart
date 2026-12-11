@@ -23,8 +23,6 @@ class NavigationControllerV3 extends ChangeNotifier {
     notifyListeners();
   }
 
-
-
   void navigateToPage({int? pageIndex}) {
     _currentPage = pageIndex ?? 1;
     pageController.animateToPage(

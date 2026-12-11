@@ -589,12 +589,18 @@ void main() {
 
       await tester.tap(find.byKey(const Key('downloads_delete')));
       await settle(tester);
-      expect(find.text('Delete 1 surahs?'), findsOneWidget);
+      expect(find.text('Delete 1 surah?'), findsOneWidget);
+      expect(
+        find.text(
+          '1 surah will be removed from this phone. You can download it again anytime.',
+        ),
+        findsOneWidget,
+      );
       // Cancel keeps everything; the deletion itself is covered by
       // listening_controller_test (real file IO).
       await tester.tap(find.byKey(const Key('listening_confirm_cancel')));
       await settle(tester);
-      expect(find.text('Delete 1 surahs?'), findsNothing);
+      expect(find.text('Delete 1 surah?'), findsNothing);
       expect(find.byKey(const Key('download_row_1:18')), findsOneWidget);
       expect(find.text('1 selected'), findsOneWidget);
 

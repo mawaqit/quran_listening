@@ -13,10 +13,7 @@ class WearConnector {
       if (result is Map) {
         final bool connected = result['connected'] ?? false;
         final String? deviceName = result['deviceName'];
-        return {
-          'connected': connected,
-          'deviceName': deviceName,
-        };
+        return {'connected': connected, 'deviceName': deviceName};
       } else {
         // Fallback if the result isn't what we expect
         return {'connected': false, 'deviceName': null};

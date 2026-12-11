@@ -13,8 +13,14 @@ class RecitersScreenViews {
   const RecitersScreenViews(this.title, this.subtitle);
 
   static const all = RecitersScreenViews('Al Quran al Kareem', 'Reciters');
-  static const liked = RecitersScreenViews('Favorite reciters', 'Favorite reciters');
-  static const downloaded = RecitersScreenViews('Surahs downloaded', 'Surahs downloaded');
+  static const liked = RecitersScreenViews(
+    'Favorite reciters',
+    'Favorite reciters',
+  );
+  static const downloaded = RecitersScreenViews(
+    'Surahs downloaded',
+    'Surahs downloaded',
+  );
 
   String getLocalizedSubtitle(BuildContext context) {
     final tr = context.tr;
@@ -94,7 +100,10 @@ class PlayerScreensController extends ChangeNotifier {
       context: context,
       backgroundColor: context.isDark ? const Color(0xff1C1B23) : Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(topLeft: Radius.circular(10), topRight: Radius.circular(10)),
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(10),
+          topRight: Radius.circular(10),
+        ),
       ),
       builder:
           (context) => SafeArea(
@@ -127,7 +136,10 @@ class PlayerScreensController extends ChangeNotifier {
           (context) => Container(
             decoration: BoxDecoration(
               color: Theme.of(context).dialogBackgroundColor,
-              borderRadius: const BorderRadius.only(topLeft: Radius.circular(15), topRight: Radius.circular(15)),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(15),
+                topRight: Radius.circular(15),
+              ),
             ),
             child: QuranAudioPlayer(
               reciters: reciters,
@@ -146,13 +158,21 @@ class PlayerScreensController extends ChangeNotifier {
 
   void navigateToRecitationsScreen(Reciter reciter) {
     _reciter = reciter;
-    pageController.animateToPage(2, duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
+    pageController.animateToPage(
+      2,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
+    );
   }
 
   void popScreen(int index) {
     if (index != 2) {
       _reciter = null;
     }
-    pageController.animateToPage(index, duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
+    pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
+    );
   }
 }

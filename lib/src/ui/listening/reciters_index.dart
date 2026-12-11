@@ -69,6 +69,13 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
     }
   }
 
+  /// Drops the search field's focus first: it would come back with the
+  /// keyboard when returning from the reciter page.
+  void _open(BuildContext context, ReciterGroup g) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    openReciter(context, g);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ls = context.ls;
@@ -164,7 +171,7 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
                     return ListeningReciterAvatar(
                       group: g,
                       small: true,
-                      onTap: () => openReciter(context, g),
+                      onTap: () => _open(context, g),
                       onRemove: () {
                         if (g.mainReciterId != null) {
                           controller.removeFromRecent([g.mainReciterId!]);
@@ -248,7 +255,7 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
                     isCurrent:
                         loadedMain != null && loadedMain == g.mainReciterId,
                     isPlaying: audio.isPlaying,
-                    onTap: () => openReciter(context, g),
+                    onTap: () => _open(context, g),
                   );
                 },
               ),

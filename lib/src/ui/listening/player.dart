@@ -848,24 +848,36 @@ class _Controls extends StatelessWidget {
             ],
           ),
         ),
-        round(
-          key: const Key('player_previous'),
-          size: 52,
-          label: ls.previousSurah,
-          onTap:
-              hasPrevious || player.position > const Duration(seconds: 5)
-                  ? () {
-                    if (player.position > const Duration(seconds: 5)) {
-                      player.seek(Duration.zero);
-                    } else {
-                      audio.seekToPreviousSafe();
-                    }
-                  }
-                  : null,
-          child: Transform.flip(
-            flipX: rtl,
-            child: Icon(ListeningIcons.previous, size: 26, color: c.ink),
-          ),
+        // Past 5s it restarts the surah, so it is enabled then even on the
+        // first one: follow the position across that mark.
+        StreamBuilder<bool>(
+          stream:
+              player.positionStream
+                  .map((p) => p > const Duration(seconds: 5))
+                  .distinct(),
+          initialData: player.position > const Duration(seconds: 5),
+          builder: (context, snap) {
+            final restarts = snap.data ?? false;
+            return round(
+              key: const Key('player_previous'),
+              size: 52,
+              label: ls.previousSurah,
+              onTap:
+                  hasPrevious || restarts
+                      ? () {
+                        if (player.position > const Duration(seconds: 5)) {
+                          audio.restartCurrent();
+                        } else {
+                          audio.seekToPreviousSafe();
+                        }
+                      }
+                      : null,
+              child: Transform.flip(
+                flipX: rtl,
+                child: Icon(ListeningIcons.previous, size: 26, color: c.ink),
+              ),
+            );
+          },
         ),
         StreamBuilder<PlayerState>(
           stream: player.playerStateStream,
@@ -873,7 +885,9 @@ class _Controls extends StatelessWidget {
           builder: (context, snap) {
             final state = snap.data ?? player.playerState;
             final buffering = _isBuffering(state);
-            final playing = state.playing;
+            final playing =
+                state.playing &&
+                state.processingState != ProcessingState.completed;
             return round(
               key: const Key('player_play_pause'),
               size: 56,
@@ -1105,7 +1119,10 @@ class _MiniCard extends StatelessWidget {
                         initialData: player.playerState,
                         builder: (context, snap) {
                           final state = snap.data ?? player.playerState;
-                          final playing = state.playing;
+                          final playing =
+                              state.playing &&
+                              state.processingState !=
+                                  ProcessingState.completed;
                           final buffering = _isBuffering(state);
                           return Row(
                             children: [

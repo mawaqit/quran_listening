@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:io';
 import 'package:mawaqit_core_logger/mawaqit_core_logger.dart';
@@ -35,7 +34,11 @@ class ReciterDB {
 
       return data;
     } on Exception catch (error, stackTrace) {
-      Log.e("Error getting reciters ids: $error", error: error, stackTrace: stackTrace);
+      Log.e(
+        "Error getting reciters ids: $error",
+        error: error,
+        stackTrace: stackTrace,
+      );
       return [];
     }
   }
@@ -72,7 +75,11 @@ class ReciterDB {
       }
       return data;
     } on Exception catch (error, stackTrace) {
-      Log.e("Error getting favorite surahs: $error", error: error, stackTrace: stackTrace);
+      Log.e(
+        "Error getting favorite surahs: $error",
+        error: error,
+        stackTrace: stackTrace,
+      );
       return [];
     }
   }
@@ -89,7 +96,10 @@ class ReciterDB {
     }
   }
 
-  static Future<bool> removeSurahFromFav(String reciterUuid, String uuid) async {
+  static Future<bool> removeSurahFromFav(
+    String reciterUuid,
+    String uuid,
+  ) async {
     final db = await SharedPreferences.getInstance();
     final listRecitersIds = await getFavoriteSurahs(reciterUuid);
     if (listRecitersIds.contains(uuid)) {
@@ -103,11 +113,16 @@ class ReciterDB {
   static Future<List<String>> getDownloadedRecitation() async {
     try {
       final db = await SharedPreferences.getInstance();
-      final List<String> data = db.getStringList(DownloadedRecitationPath) ?? [];
+      final List<String> data =
+          db.getStringList(DownloadedRecitationPath) ?? [];
 
       return data;
     } on Exception catch (error, stackTrace) {
-      Log.e("Error getting downloaded recitation: $error", error: error, stackTrace: stackTrace);
+      Log.e(
+        "Error getting downloaded recitation: $error",
+        error: error,
+        stackTrace: stackTrace,
+      );
       return [];
     }
   }

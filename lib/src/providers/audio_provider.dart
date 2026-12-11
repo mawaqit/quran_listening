@@ -18,7 +18,6 @@ enum PlayerType {
 }
 
 class AudioPlayerProvider extends ChangeNotifier {
-
   /// Lets the host app release its own player before this one takes the
   /// single audio session `just_audio_background` allows.
   static Future<void> Function()? onClaimAudioSession;
@@ -101,10 +100,10 @@ class AudioPlayerProvider extends ChangeNotifier {
   }
 
   void showHideFloatingPlayer(
-      bool value, {
-        BuildContext? context,
-        bool notify = true,
-      }) {
+    bool value, {
+    BuildContext? context,
+    bool notify = true,
+  }) {
     if (value == _isFloating) return;
     _isFloating = value;
     if (notify) notifyListeners();
@@ -157,50 +156,50 @@ class AudioPlayerProvider extends ChangeNotifier {
       listen: false,
     );
     reciter =
-    recitersController.reciters.isNotEmpty
-        ? recitersController.reciters
-        .firstWhere((element) => element.id == currentReciterId)
-        : null;
+        recitersController.reciters.isNotEmpty
+            ? recitersController.reciters.firstWhere(
+              (element) => element.id == currentReciterId,
+            )
+            : null;
     return reciter;
   }
 
   getCurrentReciterV3({required BuildContext context}) {
-    reciter = context
-        .read<RecitorsProvider>()
-        .reciters
-        .firstWhereOrNull((element) => element.id == currentReciterId);
+    reciter = context.read<RecitorsProvider>().reciters.firstWhereOrNull(
+      (element) => element.id == currentReciterId,
+    );
     return reciter;
   }
 
   Future<void> setPlaylist(
-      List<AudioSource> playlist,
-      List<SurahModel> chaptersList,
-      List<Reciter> reciter1,
-      PlayerType playerType1, {
-        int? index,
-      }) async {
+    List<AudioSource> playlist,
+    List<SurahModel> chaptersList,
+    List<Reciter> reciter1,
+    PlayerType playerType1, {
+    int? index,
+  }) async {
     playerType = playerType1;
     chapters = chaptersList;
     reciters = reciter1;
     playingChapterIndex = index ?? 0;
     playingChapter = chapters[playingChapterIndex!];
     playingChapterId = playingChapter!.id;
-    
+
     // Immediately set playingRecitor for single reciter playlists (Liked/All Recitators tabs)
     if (reciters.isNotEmpty) {
       if (reciters.length == 1) {
         // Single reciter playlist - set immediately
         playingRecitor = reciters.first;
-      } else if (playingChapterIndex != null && 
-                 playingChapterIndex! >= 0 && 
-                 playingChapterIndex! < reciters.length) {
+      } else if (playingChapterIndex != null &&
+          playingChapterIndex! >= 0 &&
+          playingChapterIndex! < reciters.length) {
         // Multiple reciters - set based on current index
         playingRecitor = reciters[playingChapterIndex!];
       } else {
         playingRecitor = reciters.first;
       }
     }
-    
+
     notifyListeners();
 
     try {
@@ -210,7 +209,7 @@ class AudioPlayerProvider extends ChangeNotifier {
       await Future.delayed(const Duration(milliseconds: 50));
       await _audioPlayer.setAudioSources(playlist, initialIndex: index);
       await _audioPlayer.play();
-    } catch (_){}
+    } catch (_) {}
   }
 
   Future<void> playIndex({int? index}) async {
@@ -234,7 +233,10 @@ class AudioPlayerProvider extends ChangeNotifier {
     if (_playerStateSub != null) return;
 
     _playerStateSub = _audioPlayer.playerStateStream.listen((state) {
-      _isPlaying = state.playing;
+      // At the end of the queue just_audio stays `playing` with nothing to
+      // play: show it as stopped, so the button offers Play.
+      _isPlaying =
+          state.playing && state.processingState != ProcessingState.completed;
       notifyListeners();
     });
 
@@ -245,7 +247,8 @@ class AudioPlayerProvider extends ChangeNotifier {
 
     // high-frequency → no notify here
     _positionSub = _audioPlayer.positionStream.listen((newPosition) {
-      if (newPosition < const Duration(seconds: 1) && _position > const Duration(seconds: 5)) {
+      if (newPosition < const Duration(seconds: 1) &&
+          _position > const Duration(seconds: 5)) {
         _positionBeforeRewind = _position;
         _rewoundAt = DateTime.now();
       }
@@ -299,15 +302,20 @@ class AudioPlayerProvider extends ChangeNotifier {
     if (waitingForNetwork.value) return;
     final rewoundAt = _rewoundAt;
     final rewoundBeforeError =
-        rewoundAt != null && DateTime.now().difference(rewoundAt) < const Duration(seconds: 15);
+        rewoundAt != null &&
+        DateTime.now().difference(rewoundAt) < const Duration(seconds: 15);
     final resumeIndex = _audioPlayer.currentIndex;
-    final resumePosition = rewoundBeforeError ? _positionBeforeRewind : _position;
+    final resumePosition =
+        rewoundBeforeError ? _positionBeforeRewind : _position;
     if (await checkInternetConnection()) return;
 
     _resumeIndex = resumeIndex;
     _resumePosition = resumePosition;
     waitingForNetwork.value = true;
-    _reconnectTimer = Timer.periodic(const Duration(seconds: 3), (_) => _resumeWhenOnline());
+    _reconnectTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _resumeWhenOnline(),
+    );
   }
 
   Future<void> _resumeWhenOnline() async {
@@ -329,7 +337,11 @@ class AudioPlayerProvider extends ChangeNotifier {
         initialPosition: _resumePosition,
       );
     } catch (e, stackTrace) {
-      Log.e('Error resuming after reconnect: $e', error: e, stackTrace: stackTrace);
+      Log.e(
+        'Error resuming after reconnect: $e',
+        error: e,
+        stackTrace: stackTrace,
+      );
     }
   }
 
@@ -345,14 +357,17 @@ class AudioPlayerProvider extends ChangeNotifier {
       listen: false,
     );
     if (playingChapter == null) return;
-    final currentSurah = reciterController.surahList
-        .firstWhere((element) => element.id == playingChapter!.id);
+    final currentSurah = reciterController.surahList.firstWhere(
+      (element) => element.id == playingChapter!.id,
+    );
     return currentSurah;
   }
 
   /// Wait for the player to be in a safe state (not loading) before operations
   /// Returns true if safe, false if timeout
-  Future<bool> _waitForSafeState({Duration timeout = const Duration(seconds: 2)}) async {
+  Future<bool> _waitForSafeState({
+    Duration timeout = const Duration(seconds: 2),
+  }) async {
     // Check current state immediately - if already safe, return early
     final currentState = _audioPlayer.playerState;
     if (currentState.processingState == ProcessingState.idle ||
@@ -444,11 +459,40 @@ class AudioPlayerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the queue played to its end.
+  bool get hasCompleted =>
+      _audioPlayer.processingState == ProcessingState.completed;
+
+  /// After the queue ended the player still counts as playing, so play()
+  /// does nothing and a seek leaves it stuck at 0:00: pause it first.
+  Future<void> _leaveCompleted() async {
+    if (hasCompleted) await _audioPlayer.pause();
+  }
+
+  /// Plays the current surah again from the start.
+  Future<void> restartCurrent() async {
+    try {
+      await _leaveCompleted();
+      await _audioPlayer.seek(Duration.zero, index: _audioPlayer.currentIndex);
+      await play();
+    } catch (e, stackTrace) {
+      Log.e("Error restarting audio: $e", error: e, stackTrace: stackTrace);
+    }
+  }
+
   Future<void> play() async {
     try {
       // Another app player (Azkar, Duas, the mushaf) may hold the single
       // background slot, even while paused: let the app stop it first.
       await onClaimAudioSession?.call();
+      if (hasCompleted) {
+        // Ended: play the last surah again from its start.
+        await _leaveCompleted();
+        await _audioPlayer.seek(
+          Duration.zero,
+          index: _audioPlayer.currentIndex,
+        );
+      }
       await _audioPlayer.play();
       notifyListeners();
     } catch (e, stackTrace) {
@@ -511,10 +555,10 @@ class AudioPlayerProvider extends ChangeNotifier {
 
       if (_audioPlayer.shuffleModeEnabled) {
         await _audioPlayer.seekToNext();
-        
+
         final newSequenceState = _audioPlayer.sequenceState;
         final indexAfter = newSequenceState.currentIndex;
-        
+
         if (indexAfter == indexBefore) {
           await _audioPlayer.shuffle();
           await _audioPlayer.seekToNext();
@@ -526,13 +570,14 @@ class AudioPlayerProvider extends ChangeNotifier {
       }
     } catch (e, stackTrace) {
       Log.e("Error seekToNextSafe: $e", error: e, stackTrace: stackTrace);
-
     }
   }
 
   /// Safely seek to previous track, handling shuffle mode
   Future<void> seekToPreviousSafe() async {
     try {
+      final ended = hasCompleted;
+      await _leaveCompleted();
       final sequenceState = _audioPlayer.sequenceState;
       final currentIndex = sequenceState.currentIndex;
       final indexBefore = currentIndex;
@@ -546,10 +591,10 @@ class AudioPlayerProvider extends ChangeNotifier {
           }
         } else {
           await _audioPlayer.seekToPrevious();
-          
+
           final newSequenceState = _audioPlayer.sequenceState;
           final indexAfter = newSequenceState.currentIndex;
-          
+
           if (indexAfter == indexBefore) {
             await _audioPlayer.shuffle();
             await _audioPlayer.seekToPrevious();
@@ -560,6 +605,7 @@ class AudioPlayerProvider extends ChangeNotifier {
           await _audioPlayer.seekToPrevious();
         }
       }
+      if (ended) await play();
     } catch (e, stackTrace) {
       Log.e("Error seekToPreviousSafe: $e", error: e, stackTrace: stackTrace);
     }

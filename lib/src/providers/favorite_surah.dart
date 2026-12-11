@@ -13,7 +13,9 @@ class FavoriteSurah extends ChangeNotifier {
     final favSurahs = await ReciterDB.getFavoriteSurahs(reciterUuid);
     _favoriteSurahs[reciterUuid] = favSurahs;
     notifyListeners();
-    return (_favoriteSurahs[reciterUuid] ?? []).map((e) => int.parse(e)).toList();
+    return (_favoriteSurahs[reciterUuid] ?? [])
+        .map((e) => int.parse(e))
+        .toList();
   }
 
   Future<bool> addReciterToFavorite(String reciterUuid, String uuid) async {
@@ -24,12 +26,19 @@ class FavoriteSurah extends ChangeNotifier {
       }
       return res;
     } catch (error, stackTrace) {
-      Log.e("Error adding reciter to favorite: $error", error: error, stackTrace: stackTrace);
+      Log.e(
+        "Error adding reciter to favorite: $error",
+        error: error,
+        stackTrace: stackTrace,
+      );
       return false;
     }
   }
 
-  Future<bool> removeReciterFromFavorite(String reciterUuid, String uuid) async {
+  Future<bool> removeReciterFromFavorite(
+    String reciterUuid,
+    String uuid,
+  ) async {
     try {
       final res = await ReciterDB.removeSurahFromFav(reciterUuid, uuid);
       if (res) {
@@ -37,7 +46,11 @@ class FavoriteSurah extends ChangeNotifier {
       }
       return res;
     } catch (error, stackTrace) {
-      Log.e("Error removing reciter from favorite: $error", error: error, stackTrace: stackTrace);
+      Log.e(
+        "Error removing reciter from favorite: $error",
+        error: error,
+        stackTrace: stackTrace,
+      );
       return false;
     }
   }

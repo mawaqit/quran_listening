@@ -38,16 +38,16 @@ class Reciter {
     );
   }
 
-
   static String _normalizeName(String name) {
     if (!name.contains('،') && !name.contains(',')) return name;
 
     const noise = {'قرآن', 'کریم', 'كريم', 'آڈیو', 'لائبریری', 'MP3', 'mp3'};
-    final cleanParts = name
-        .split(RegExp('[،,]'))
-        .map((part) => part.trim())
-        .where((part) => part.isNotEmpty && !noise.contains(part))
-        .toList();
+    final cleanParts =
+        name
+            .split(RegExp('[،,]'))
+            .map((part) => part.trim())
+            .where((part) => part.isNotEmpty && !noise.contains(part))
+            .toList();
 
     return cleanParts.isEmpty ? name : cleanParts.join(' ');
   }
