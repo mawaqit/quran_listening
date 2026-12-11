@@ -253,7 +253,7 @@ class ListeningSurahTile extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (selecting) _CheckCircle(checked: picked),
+                  if (selecting) ListeningCheckCircle(checked: picked),
                 ],
               ),
             ),
@@ -305,34 +305,6 @@ class _PlayDisc extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _CheckCircle extends StatelessWidget {
-  const _CheckCircle({required this.checked});
-  final bool checked;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ListeningColors.of(context);
-    return AnimatedContainer(
-      duration: ListeningTokens.fast,
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: checked ? c.accent : Colors.transparent,
-        border:
-            checked
-                ? null
-                : Border.all(color: c.ink3.withValues(alpha: 0.5), width: 1.75),
-        boxShadow: [if (checked) BoxShadow(color: c.tint22, spreadRadius: 4)],
-      ),
-      child:
-          checked
-              ? Icon(ListeningIcons.check, size: 16, color: c.onAccent)
-              : null,
     );
   }
 }
@@ -408,25 +380,25 @@ class FavouriteButton extends StatelessWidget {
                                   shape: BoxShape.circle,
                                   color: c.accent,
                                   boxShadow: [
+                                    // CSS `0 8px 18px -10px`: blur 18 is
+                                    // sigma 9, Flutter's 14.7.
                                     BoxShadow(
                                       color: c.accent,
                                       offset: const Offset(0, 8),
-                                      blurRadius: 18,
+                                      blurRadius: 14.7,
                                       spreadRadius: -10,
                                     ),
                                   ],
                                 ),
-                                child: Icon(
+                                child: _HeartIcon(
                                   ListeningIcons.favourite,
-                                  size: 20,
                                   color: c.onAccent,
                                 ),
                               )
                               : GlassSurface(
                                 shape: BoxShape.circle,
-                                child: Icon(
+                                child: _HeartIcon(
                                   ListeningIcons.favouriteOutline,
-                                  size: 20,
                                   color: c.glassInk,
                                 ),
                               ),
@@ -436,6 +408,23 @@ class FavouriteButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The 20px heart of the favourite disc, where the prototype draws it:
+/// its path (`M12 20s-7-4.4-7-10…`) centres at y 13 of 24, so the heart sits
+/// 0.8px below the middle, which balances its heavier top.
+class _HeartIcon extends StatelessWidget {
+  const _HeartIcon(this.icon, {required this.color});
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Transform.translate(
+      offset: const Offset(0, 0.8),
+      child: Icon(icon, size: 20, color: color),
+    ),
+  );
 }
 
 // ------------------------------------------------------------ reciter tiles

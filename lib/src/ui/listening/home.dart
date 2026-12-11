@@ -765,7 +765,6 @@ class _DownloadedGrid extends StatelessWidget {
                   child: _DownloadedCard(
                     reciter: r,
                     surah: s,
-                    playing: current && audio.isPlaying,
                     current: current,
                   ),
                 );
@@ -781,13 +780,11 @@ class _DownloadedCard extends StatelessWidget {
   const _DownloadedCard({
     required this.reciter,
     required this.surah,
-    required this.playing,
     required this.current,
   });
 
   final Reciter reciter;
   final SurahModel surah;
-  final bool playing;
   final bool current;
 
   @override
@@ -817,19 +814,13 @@ class _DownloadedCard extends StatelessWidget {
                     color: c.raise2,
                     borderRadius: BorderRadius.circular(10),
                   ),
+                  // The calligraphy stays while playing: no equaliser here.
                   child: Center(
-                    child:
-                        current
-                            ? ListeningEqualiser(
-                              playing: playing,
-                              color: c.accent,
-                              size: 12,
-                            )
-                            : SurahGlyph(
-                              surahId: surah.id,
-                              size: 26,
-                              color: c.accent,
-                            ),
+                    child: SurahGlyph(
+                      surahId: surah.id,
+                      size: 26,
+                      color: c.accent,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),

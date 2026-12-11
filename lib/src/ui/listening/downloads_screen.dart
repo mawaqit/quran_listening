@@ -243,39 +243,60 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         ),
         bottomNavigationBar:
             _selecting
-                // `.selbar`: over the list, fading up from the page colour.
-                ? Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [
-                        ListeningColors.of(context).bg,
-                        ListeningColors.of(context).bg,
-                        ListeningColors.of(context).bg.withValues(alpha: 0),
-                      ],
-                      stops: const [0, 0.7, 1],
+                // `.selbar`: over the list, fading up from the page colour;
+                // slides up as selection starts (`sbIn .22s`).
+                ? TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 1, end: 0),
+                  duration: const Duration(milliseconds: 220),
+                  curve: const Cubic(.2, .8, .2, 1),
+                  builder:
+                      (_, t, child) => FractionalTranslation(
+                        translation: Offset(0, t),
+                        child: child,
+                      ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [
+                          ListeningColors.of(context).bg,
+                          ListeningColors.of(context).bg,
+                          ListeningColors.of(context).bg.withValues(alpha: 0),
+                        ],
+                        stops: const [0, 0.7, 1],
+                      ),
                     ),
-                  ),
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    12,
-                    16,
-                    14 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  child: ListeningPrimaryButton(
-                    key: const Key('downloads_delete'),
-                    danger: true,
-                    icon: ListeningIcons.delete,
-                    label:
-                        selected.isEmpty
-                            ? ls.deleteAll
-                            : ls.deleteN(selected.length),
-                    onPressed: selected.isEmpty ? null : () => _delete(all),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      12,
+                      16,
+                      14 + _systemBottomInset(context),
+                    ),
+                    child: ListeningPrimaryButton(
+                      key: const Key('downloads_delete'),
+                      danger: true,
+                      icon: ListeningIcons.delete,
+                      label:
+                          selected.isEmpty
+                              ? ls.deleteAll
+                              : ls.deleteN(selected.length),
+                      onPressed: selected.isEmpty ? null : () => _delete(all),
+                    ),
                   ),
                 )
                 : null,
       ),
     );
   }
+}
+
+/// The phone's own bottom inset (home indicator / gesture bar). The host
+/// may have taken it out of [MediaQuery] for its navbar, which is hidden
+/// while the Delete bar shows, so read it from the view as well.
+double _systemBottomInset(BuildContext context) {
+  final view = View.of(context);
+  final fromView = view.viewPadding.bottom / view.devicePixelRatio;
+  final fromMedia = MediaQuery.paddingOf(context).bottom;
+  return fromView > fromMedia ? fromView : fromMedia;
 }

@@ -559,33 +559,7 @@ class _RecitationRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: selected ? c.accent : Colors.transparent,
-                      border:
-                          selected
-                              ? null
-                              : Border.all(
-                                color: c.ink3.withValues(alpha: 0.5),
-                                width: 1.75,
-                              ),
-                      boxShadow: [
-                        if (selected)
-                          BoxShadow(color: c.tint22, spreadRadius: 4),
-                      ],
-                    ),
-                    child:
-                        selected
-                            ? Icon(
-                              ListeningIcons.check,
-                              size: 16,
-                              color: c.onAccent,
-                            )
-                            : null,
-                  ),
+                  ListeningCheckCircle(checked: selected),
                 ],
               ),
             ),

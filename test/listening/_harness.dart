@@ -137,6 +137,3 @@ Future<void> settle(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
-
-Future<void> flushToasts(WidgetTester tester) =>
-    tester.pump(const Duration(seconds: 3));

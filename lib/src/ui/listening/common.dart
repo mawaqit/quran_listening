@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:flutter/semantics.dart';
 
 import '../../listening/listening_strings.dart';
@@ -261,7 +263,14 @@ class ListeningSectionHeader extends StatelessWidget {
     final countText =
         count == null
             ? null
-            : Text('$count', style: TextStyle(fontSize: 13, color: c.ink3));
+            : Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 13,
+                color: c.ink3,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            );
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -270,22 +279,13 @@ class ListeningSectionHeader extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
+            // `.sec-h{justify-content:space-between;gap:12px}`: the title
+            // takes the room, the count or action sits at the end.
             children: [
-              Flexible(child: titleText),
-              if (countText != null) ...[
-                // Without an action the count sits at the end
-                // (`justify-content: space-between`).
-                if (trailing == null)
-                  const Spacer()
-                else
-                  const SizedBox(width: 6),
-                countText,
-              ],
-              if (trailing != null) ...[
-                const Spacer(),
-                // Room for the action, which is laid over the padding.
-                const SizedBox(width: 44),
-              ],
+              Expanded(child: titleText),
+              if (countText != null) ...[const SizedBox(width: 12), countText],
+              // Room for the action, which is laid over the padding.
+              if (trailing != null) const SizedBox(width: 12 + 44),
             ],
           ),
         ),
@@ -525,63 +525,27 @@ class ListeningPrimaryButton extends StatelessWidget {
   }
 }
 
-OverlayEntry? _toast;
-Timer? _toastTimer;
+/// Replaces the platform toast in tests (no plugin there).
+@visibleForTesting
+void Function(String message)? debugListeningToast;
 
-/// Short message above the mini player and navbar, for 2.6 seconds. Also
-/// announced to screen readers.
+/// The app's usual short popup (Fluttertoast). A new message replaces the
+/// one showing, so two never stack.
 void showListeningToast(BuildContext context, String message) {
-  final overlay = Overlay.maybeOf(context, rootOverlay: true);
-  if (overlay == null) return;
-  _toastTimer?.cancel();
-  _toast?.remove();
-  final c = ListeningColors.of(context);
-  final bottom = MediaQuery.paddingOf(context).bottom + 158;
-  // `.toast`: full width, ink on bg, fades and rises 8px in 200ms.
-  _toast = OverlayEntry(
-    builder:
-        (_) => Positioned(
-          left: 16,
-          right: 16,
-          bottom: bottom,
-          child: IgnorePointer(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 200),
-              builder:
-                  (_, t, child) => Opacity(
-                    opacity: t,
-                    child: Transform.translate(
-                      offset: Offset(0, 8 * (1 - t)),
-                      child: child,
-                    ),
-                  ),
-              child: Material(
-                color: c.ink,
-                borderRadius: BorderRadius.circular(14),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Text(
-                    message,
-                    key: const Key('listening_toast'),
-                    style: TextStyle(fontSize: 13, height: 1.4, color: c.bg),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-  );
-  overlay.insert(_toast!);
-  // ignore: deprecated_member_use, the replacement needs Flutter 3.35.
-  SemanticsService.announce(message, Directionality.of(context));
-  _toastTimer = Timer(const Duration(milliseconds: 2600), () {
-    _toast?.remove();
-    _toast = null;
-  });
+  if (debugListeningToast case final hook?) {
+    hook(message);
+    return;
+  }
+  unawaited(_showPlatformToast(message));
+}
+
+Future<void> _showPlatformToast(String message) async {
+  try {
+    await Fluttertoast.cancel();
+    await Fluttertoast.showToast(msg: message, toastLength: Toast.LENGTH_SHORT);
+  } on MissingPluginException {
+    // No platform toast (tests, unsupported platforms).
+  }
 }
 
 /// Bottom sheet of the Listening screens: 24 top corners, a grab handle,
@@ -1019,4 +983,69 @@ class _EqPainter extends CustomPainter {
   @override
   bool shouldRepaint(_EqPainter old) =>
       old.t != t || old.color != color || old.frozen != frozen;
+}
+
+/// The 24px check circle of selection rows and the recitation sheet
+/// (`.ck`). Off: a 1.75px ring in ink-3 at half opacity. On: an accent disc
+/// with an on-accent tick and a 4px tint ring; it pops in.
+///
+/// The `check` glyph is a solid disc with the tick cut out, so it is drawn
+/// at full size in accent over an on-accent disc that shows through the tick.
+class ListeningCheckCircle extends StatelessWidget {
+  const ListeningCheckCircle({super.key, required this.checked});
+  final bool checked;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ListeningColors.of(context);
+    return SizedBox.square(
+      dimension: 24,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        switchInCurve: const Cubic(.2, .8, .2, 1),
+        transitionBuilder:
+            (child, a) => FadeTransition(
+              opacity: a,
+              child: ScaleTransition(
+                scale: Tween(begin: 0.4, end: 1.0).animate(a),
+                child: child,
+              ),
+            ),
+        child:
+            checked
+                ? DecoratedBox(
+                  key: const ValueKey(true),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [BoxShadow(color: c.tint22, spreadRadius: 4)],
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: c.onAccent,
+                        ),
+                      ),
+                      Icon(ListeningIcons.check, size: 24, color: c.accent),
+                    ],
+                  ),
+                )
+                : DecoratedBox(
+                  key: const ValueKey(false),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: c.ink3.withValues(alpha: 0.5),
+                      width: 1.75,
+                    ),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+      ),
+    );
+  }
 }

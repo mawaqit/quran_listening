@@ -700,7 +700,6 @@ class _BulkPill extends StatelessWidget {
     return Container(
       key: const Key('reciter_bulk_progress'),
       height: 40,
-      constraints: BoxConstraints(minWidth: stretch ? 0 : 168),
       clipBehavior: Clip.antiAlias,
       decoration: ShapeDecoration(
         color: c.tint12,
@@ -715,40 +714,46 @@ class _BulkPill extends StatelessWidget {
               child: ColoredBox(color: c.tint22),
             ),
           ),
-          Padding(
-            // `padding-inline: 20px 8px; gap: 8px` (the 28px disc sits in a
-            // 40px tap box, hence end 2 and gap 2).
-            padding: const EdgeInsetsDirectional.only(start: 20, end: 2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Semantics(
-                  label: context.ls.downloadingPercent((pct * 100).round()),
-                  excludeSemantics: true,
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
+          // As wide as its content, at least 168 alone (`min-width`), the
+          // count at the start and the disc at the end (`space-between`).
+          IntrinsicWidth(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: stretch ? 0 : 168),
+              child: Padding(
+                // `padding-inline: 20px 8px; gap: 8px` (the 28px disc sits in a
+                // 40px tap box, hence end 2 and gap 2).
+                padding: const EdgeInsetsDirectional.only(start: 20, end: 2),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Semantics(
+                      label: context.ls.downloadingPercent((pct * 100).round()),
+                      excludeSemantics: true,
+                      child: Text.rich(
                         TextSpan(
-                          text: '$done',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
-                          ),
+                          children: [
+                            TextSpan(
+                              text: '$done',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: c.ink,
+                              ),
+                            ),
+                            TextSpan(text: '/$total'),
+                          ],
                         ),
-                        TextSpan(text: '/$total'),
-                      ],
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: c.ink2,
+                        ),
+                      ),
                     ),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: c.ink2,
-                    ),
-                  ),
+                    const SizedBox(width: 2),
+                    _CancelDisc(onTap: actions.onCancelBulk),
+                  ],
                 ),
-                const SizedBox(width: 2),
-                _CancelDisc(onTap: actions.onCancelBulk),
-              ],
+              ),
             ),
           ),
         ],

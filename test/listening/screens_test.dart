@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mawaqit_quran_listening/mawaqit_quran_listening.dart';
 
+import 'package:mawaqit_quran_listening/src/ui/listening/common.dart'
+    show ListeningCheckCircle, debugListeningToast;
+
 import '_harness.dart';
 
 void main() {
@@ -319,6 +322,27 @@ void main() {
       expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
     });
 
+    testWidgets('bulk pill: count at the start, cancel disc at the end', (
+      tester,
+    ) async {
+      env.downloads = _BulkRunning();
+      await tester.pumpWidget(env.app(ReciterPage(group: group(1))));
+      await settle(tester);
+      final pill = tester.getRect(
+        find.byKey(const Key('reciter_bulk_progress')),
+      );
+      final text = tester.getRect(find.text('1/114', findRichText: true));
+      final disc = tester.getRect(find.byKey(const Key('reciter_bulk_cancel')));
+      expect(pill.width, greaterThanOrEqualTo(168));
+      expect(text.left - pill.left, moreOrLessEquals(20, epsilon: 0.5));
+      // The 28px disc (centred in its 40px tap box) ends 8px from the edge.
+      expect(
+        pill.right - (disc.center.dx + 14),
+        moreOrLessEquals(8, epsilon: 0.5),
+      );
+      expect(disc.center.dy, moreOrLessEquals(pill.center.dy, epsilon: 0.5));
+    });
+
     testWidgets('complete reciter has Download all and no missing card', (
       tester,
     ) async {
@@ -329,13 +353,15 @@ void main() {
     });
 
     testWidgets('heart toggles the favourite with a toast', (tester) async {
+      final toasts = <String>[];
+      debugListeningToast = toasts.add;
+      addTearDown(() => debugListeningToast = null);
       await tester.pumpWidget(env.app(ReciterPage(group: group(1))));
       await settle(tester);
       await tester.tap(find.byKey(const Key('favourite_1')));
       await tester.pump();
       expect(env.favourites.favoriteReciterUuids, ['1']);
-      expect(find.text('Mishary Alafasy added to favourites'), findsOneWidget);
-      await flushToasts(tester);
+      expect(toasts, ['Mishary Alafasy added to favourites']);
     });
   });
 
@@ -421,6 +447,18 @@ void main() {
       expect(d.focusedBorder, InputBorder.none);
     });
 
+    testWidgets('the count sits at the end of the section header', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(const RecitersIndexScreen()));
+      await settle(tester);
+      final width = tester.getSize(find.byType(RecitersIndexScreen)).width;
+      final count = tester.getRect(find.text('3'));
+      final title = tester.getRect(find.text('All reciters'));
+      expect(count.right, moreOrLessEquals(width - 18, epsilon: 0.5));
+      expect(count.bottom, moreOrLessEquals(title.bottom, epsilon: 3));
+    });
+
     testWidgets('A–Z ignores a leading Al-', (tester) async {
       await tester.pumpWidget(env.app(const RecitersIndexScreen()));
       await settle(tester);
@@ -452,6 +490,40 @@ void main() {
       await settle(tester);
       expect(find.text('Nothing downloaded yet'), findsOneWidget);
       expect(find.byKey(const Key('downloads_select')), findsNothing);
+    });
+
+    testWidgets('Delete bar clears the home indicator; full-size tick', (
+      tester,
+    ) async {
+      // The host took the bottom inset for its (now hidden) navbar.
+      tester.view.viewPadding = FakeViewPadding(
+        bottom: 34 * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.resetViewPadding);
+      await tester.runAsync(() => saveDownload(1, 18));
+      await tester.pumpWidget(
+        env.app(
+          Builder(
+            builder:
+                (context) => MediaQuery.removePadding(
+                  context: context,
+                  removeBottom: true,
+                  child: const DownloadsScreen(),
+                ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await tester.longPress(find.byKey(const Key('download_row_1:18')));
+      await settle(tester);
+      final screen = tester.getSize(find.byType(DownloadsScreen));
+      final button = tester.getRect(find.byKey(const Key('downloads_delete')));
+      expect(screen.height - button.bottom, moreOrLessEquals(14 + 34));
+      final tick = find.descendant(
+        of: find.byType(ListeningCheckCircle),
+        matching: find.byType(Icon),
+      );
+      expect(tester.getSize(tick), const Size.square(24));
     });
 
     testWidgets('long-press selects and Delete asks to confirm', (
@@ -522,4 +594,16 @@ void main() {
     expect(find.byType(RecitersIndexScreen), findsNothing);
     expect(find.byType(ListeningHome), findsOneWidget);
   });
+}
+
+class _BulkRunning extends DownloadController {
+  _BulkRunning() : super(reciterId: '');
+
+  @override
+  BulkDownloadStatus? bulkDownloadStatus(String reciterId) =>
+      BulkDownloadStatus(
+        reciterId: reciterId,
+        totalSurahs: 114,
+        downloadedCount: 1,
+      );
 }
