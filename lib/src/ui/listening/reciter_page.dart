@@ -220,18 +220,20 @@ class _ReciterPageState extends State<ReciterPage> {
                     ],
                   ),
                 ),
-                // One header slot above the list (`.rp-head`): the full
-                // header and the compact bar cross-fade in place with a 6px
-                // shift and a slight scale, and the slot's height follows.
+                // One header slot above the list (`.rp-head`): the new
+                // header rises from 6px with a 2% scale and fades in
+                // (`setRpCompact`, 240ms). The prototype swaps the height at
+                // once; here it glides, by request, with the old header
+                // fading out.
                 ClipRect(
                   child: AnimatedSize(
                     duration: _headerSwitch,
-                    curve: Curves.easeOutCubic,
+                    curve: const Cubic(.16, 1, .3, 1),
                     alignment: Alignment.topCenter,
                     child: AnimatedSwitcher(
                       duration: _headerSwitch,
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
+                      switchInCurve: const Cubic(.16, 1, .3, 1),
+                      switchOutCurve: Curves.easeIn,
                       layoutBuilder:
                           (current, previous) => Stack(
                             alignment: Alignment.topCenter,
@@ -260,8 +262,7 @@ class _ReciterPageState extends State<ReciterPage> {
                                     scale:
                                         1 -
                                         (1 - a.value) *
-                                            (compact ? -0.02 : 0.02),
-                                    alignment: Alignment.topCenter,
+                                            (compact ? 0.02 : -0.02),
                                     child: child,
                                   ),
                                 ),
@@ -291,16 +292,31 @@ class _ReciterPageState extends State<ReciterPage> {
                     ),
                   ),
                 ),
+                // `.rp-pin{padding:12px 16px}`: outside the list, so rows
+                // never show around it.
+                ListeningSearchBar(
+                  key: const Key('reciter_surah_search'),
+                  controller: _query,
+                  hint: context.ls.searchSurah,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
                 Expanded(
-                  // `#rScroll{mask-image:linear-gradient(transparent 0,
-                  // #000 18px)}`: the list fades in under the header.
+                  // `.rp:has(.rp-head.compact) #rScroll{mask-image:…
+                  // transparent 0,#000 18px}`: only under the compact bar.
                   child: ShaderMask(
                     blendMode: BlendMode.dstIn,
                     shaderCallback:
                         (rect) => LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: const [Color(0x00000000), Color(0xFF000000)],
+                          colors: [
+                            Color(_compact ? 0x00000000 : 0xFF000000),
+                            const Color(0xFF000000),
+                          ],
                           stops: [0, 18 / rect.height],
                         ).createShader(rect),
                     child: NotificationListener<ScrollUpdateNotification>(
@@ -308,21 +324,6 @@ class _ReciterPageState extends State<ReciterPage> {
                       child: CustomScrollView(
                         controller: _scroll,
                         slivers: [
-                          SliverPersistentHeader(
-                            pinned: true,
-                            delegate: _SearchDelegate(
-                              child: ListeningSearchBar(
-                                key: const Key('reciter_surah_search'),
-                                controller: _query,
-                                hint: context.ls.searchSurah,
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                onChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                          ),
                           ..._list(context, surahs, recorded),
                           SliverToBoxAdapter(
                             child: SizedBox(
@@ -385,9 +386,13 @@ class _ReciterPageState extends State<ReciterPage> {
     if (hits.isEmpty && !showMissing) {
       return [
         SliverToBoxAdapter(
-          child: ListeningNoHit(
-            title: ls.noSurahMatches(q),
-            sub: ls.noSurahMatchesSub,
+          // Inside `.rp-sec{padding:2px 16px 0}`.
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+            child: ListeningNoHit(
+              title: ls.noSurahMatches(q),
+              sub: ls.noSurahMatchesSub,
+            ),
           ),
         ),
       ];
@@ -433,23 +438,6 @@ class _ReciterPageState extends State<ReciterPage> {
 }
 
 /// The pinned surah search (`.rp-pin`): no fill of its own.
-class _SearchDelegate extends SliverPersistentHeaderDelegate {
-  _SearchDelegate({required this.child});
-  final Widget child;
-
-  @override
-  double get minExtent => 68;
-  @override
-  double get maxExtent => 68;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
-      child;
-
-  @override
-  bool shouldRebuild(_SearchDelegate old) => old.child != child;
-}
-
 /// Recitation chip, Download all and the bulk progress, in both header
 /// layouts.
 class _HeaderActions {
@@ -509,7 +497,8 @@ class _ExpandedHeader extends StatelessWidget {
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x8C1E0A3C),
-                  blurRadius: 30,
+                  // CSS blur 30.
+                  blurRadius: 25.1,
                   offset: Offset(0, 12),
                   spreadRadius: -14,
                 ),
@@ -570,7 +559,9 @@ class _ActionsRow extends StatelessWidget {
     final download =
         actions.bulkRunning || (!actions.allSaved && actions.total > 0);
     final two = chip && download;
-    final pad = two ? 14.0 : 20.0;
+    // With the recitation chip the row is 360 wide and every pill stretches
+    // with 14 padding (`.rp-acts:has(.rp-mos)`), even the chip alone.
+    final pad = chip ? 14.0 : 20.0;
     final pills = <Widget>[
       if (chip)
         _HeaderPill(
@@ -618,10 +609,16 @@ class _ActionsRow extends StatelessWidget {
         ),
     ];
     if (pills.isEmpty) return const SizedBox.shrink();
-    if (!two) {
+    if (!two && !chip) {
       return ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 320),
         child: pills.single,
+      );
+    }
+    if (!two) {
+      return SizedBox(
+        width: 360,
+        child: Row(children: [Expanded(child: pills.single)]),
       );
     }
     return ConstrainedBox(
@@ -708,7 +705,10 @@ class _BulkPill extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: FractionallySizedBox(
+            // `.b2-fill{transition:width .35s cubic-bezier(.16,1,.3,1)}`
+            child: AnimatedFractionallySizedBox(
+              duration: const Duration(milliseconds: 350),
+              curve: const Cubic(.16, 1, .3, 1),
               alignment: AlignmentDirectional.centerStart,
               widthFactor: pct,
               child: ColoredBox(color: c.tint22),
@@ -746,6 +746,7 @@ class _BulkPill extends StatelessWidget {
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
                           color: c.ink2,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
@@ -832,14 +833,16 @@ class _CompactHeader extends StatelessWidget {
                   SizedBox.square(
                     dimension: 36,
                     child: Center(
+                      // 26px SVG, viewBox 22, r 9, stroke 2.4: a 24px ring
+                      // with a 2.84px stroke.
                       child: SizedBox.square(
-                        dimension: 26,
+                        dimension: 24,
                         child: CustomPaint(
                           painter: ProgressRingPainter(
                             progress: total == 0 ? 0 : done / total,
                             color: c.accent,
                             trackColor: c.tint22,
-                            strokeWidth: 2.4,
+                            strokeWidth: 2.84,
                           ),
                         ),
                       ),
@@ -869,19 +872,13 @@ class _CompactHeader extends StatelessWidget {
         child: InkResponse(
           key: const Key('reciter_download_all_compact'),
           onTap: actions.onDownloadAll,
-          child: SizedBox.square(
-            dimension: 44,
-            child: Center(
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: c.tint12,
-                ),
-                child: Icon(ListeningIcons.download, size: 16, color: c.accent),
-              ),
-            ),
+          radius: 22,
+          // `.rp-head.compact .rp-btn{width:36px}`: a 36px footprint.
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: c.tint12),
+            child: Icon(ListeningIcons.download, size: 16, color: c.accent),
           ),
         ),
       );
@@ -898,7 +895,8 @@ class _CompactHeader extends StatelessWidget {
             BoxShadow(
               color: Color(0x801E0A3C),
               offset: Offset(0, 8),
-              blurRadius: 20,
+              // CSS blur 20.
+              blurRadius: 16.5,
               spreadRadius: -16,
             ),
           ],
@@ -917,9 +915,10 @@ class _CompactHeader extends StatelessWidget {
                 borderRadius: radius,
                 onTap: onTap,
                 child: Padding(
+                  // `padding: 8px 10px` inside a 1px border.
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
+                    horizontal: 11,
+                    vertical: 9,
                   ),
                   child: Row(
                     children: [
@@ -946,10 +945,13 @@ class _CompactHeader extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 16,
+                                height: 1.2,
+                                letterSpacing: -0.16,
                                 fontWeight: FontWeight.w700,
                                 color: c.ink,
                               ),
                             ),
+                            const SizedBox(height: 1),
                             Text(
                               group.hasSeveralRecitations
                                   ? recitationShortLabel(recitation)
@@ -961,7 +963,7 @@ class _CompactHeader extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (end != null) end,
+                      if (end != null) ...[const SizedBox(width: 12), end],
                     ],
                   ),
                 ),

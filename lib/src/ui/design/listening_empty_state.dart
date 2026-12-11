@@ -11,7 +11,11 @@ class ListeningEmptyState extends StatelessWidget {
     this.message,
     this.action,
     this.ringed = false,
+    this.iconSize,
   });
+
+  /// Overrides the icon size (26 ringed, 20 otherwise).
+  final double? iconSize;
 
   /// The Reciters screen's version (`.rempty`): a 68px disc with an 8px
   /// halo and a larger icon. Otherwise `.empty`: a 64px disc, lower down.
@@ -45,17 +49,25 @@ class ListeningEmptyState extends StatelessWidget {
                 if (ringed) BoxShadow(color: c.tint7, spreadRadius: 8),
               ],
             ),
-            child: Icon(icon, size: ringed ? 26 : 20, color: c.accent),
+            child: Icon(
+              icon,
+              size: iconSize ?? (ringed ? 26 : 20),
+              color: c.accent,
+            ),
           ),
           SizedBox(height: ringed ? 16 : 14),
+          // `.rempty` caps the title at 280 with line-height 1.35; `.empty`
+          // doesn't.
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 280),
+            constraints: BoxConstraints(
+              maxWidth: ringed ? 280 : double.infinity,
+            ),
             child: Text(
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 16,
-                height: 1.35,
+                height: ringed ? 1.35 : null,
                 fontWeight: FontWeight.w700,
                 color: c.ink,
               ),

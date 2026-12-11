@@ -12,6 +12,7 @@ import '../design/listening_empty_state.dart';
 import '../design/listening_icons.dart';
 import '../design/listening_tokens.dart';
 import 'actions.dart';
+import '../design/glass.dart';
 import 'common.dart';
 import 'tiles.dart';
 
@@ -180,15 +181,21 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
       if (_filter == ReciterFilter.favourites && base.isEmpty && q.isEmpty) {
         slivers.add(
           SliverToBoxAdapter(
-            child: ListeningEmptyState(
-              icon: ListeningIcons.favouriteOutline,
-              ringed: true,
-              title: ls.noFavouriteReciters,
-              message: ls.noFavouriteRecitersSub,
-              action: ListeningPillButton(
-                key: const Key('browse_all_reciters'),
-                label: ls.browseAllReciters,
-                onPressed: () => setState(() => _filter = ReciterFilter.all),
+            // Inside `.sec{padding:16px 16px 0}`.
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: ListeningEmptyState(
+                icon: ListeningIcons.favouriteOutline,
+                // The Material heart is wider than the prototype's: 20 ≈ 26.
+                iconSize: 20,
+                ringed: true,
+                title: ls.noFavouriteReciters,
+                message: ls.noFavouriteRecitersSub,
+                action: ListeningPillButton(
+                  key: const Key('browse_all_reciters'),
+                  label: ls.browseAllReciters,
+                  onPressed: () => setState(() => _filter = ReciterFilter.all),
+                ),
               ),
             ),
           ),
@@ -196,9 +203,12 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
       } else if (shown.isEmpty) {
         slivers.add(
           SliverToBoxAdapter(
-            child: ListeningNoHit(
-              title: ls.noReciterMatches(q),
-              sub: ls.noReciterMatchesSub,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: ListeningNoHit(
+                title: ls.noReciterMatches(q),
+                sub: ls.noReciterMatchesSub,
+              ),
             ),
           ),
         );
@@ -254,57 +264,69 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            ListeningScreenBar(title: ls.reciters),
-            ListeningSearchBar(
-              key: const Key('reciters_search'),
-              controller: _query,
-              autofocus: widget.focusSearch,
-              hint: ls.reciterSearchHint,
-              semanticLabel: ls.reciterSearchLabel,
-              onChanged: (_) => setState(() {}),
+      body: Stack(
+        children: [
+          // `.ptop::before` behind the screen bar (status bar + 56 + 18).
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: MediaQuery.paddingOf(context).top + 56 + 18,
+            child: const ListeningTopFade(),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                ListeningScreenBar(title: ls.reciters),
+                ListeningSearchBar(
+                  key: const Key('reciters_search'),
+                  controller: _query,
+                  autofocus: widget.focusSearch,
+                  hint: ls.reciterSearchHint,
+                  semanticLabel: ls.reciterSearchLabel,
+                  onChanged: (_) => setState(() {}),
+                ),
+                SizedBox(
+                  height: 58,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                    children: [
+                      for (final f in ReciterFilter.values) ...[
+                        _Chip(
+                          key: Key('reciter_filter_${f.name}'),
+                          label: switch (f) {
+                            ReciterFilter.all => ls.chipAll,
+                            ReciterFilter.popular => ls.mostPopular,
+                            ReciterFilter.favourites => ls.favourites,
+                          },
+                          selected: _filter == f,
+                          onTap: () => setState(() => _filter = f),
+                        ),
+                        if (f != ReciterFilter.values.last)
+                          const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ShaderMask(
+                    shaderCallback:
+                        (rect) => LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: const [Colors.transparent, Colors.white],
+                          stops: [0, 18 / rect.height],
+                        ).createShader(rect),
+                    blendMode: BlendMode.dstIn,
+                    child: CustomScrollView(slivers: slivers),
+                  ),
+                ),
+              ],
             ),
-            SizedBox(
-              height: 58,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                children: [
-                  for (final f in ReciterFilter.values) ...[
-                    _Chip(
-                      key: Key('reciter_filter_${f.name}'),
-                      label: switch (f) {
-                        ReciterFilter.all => ls.chipAll,
-                        ReciterFilter.popular => ls.mostPopular,
-                        ReciterFilter.favourites => ls.favourites,
-                      },
-                      selected: _filter == f,
-                      onTap: () => setState(() => _filter = f),
-                    ),
-                    if (f != ReciterFilter.values.last)
-                      const SizedBox(width: 8),
-                  ],
-                ],
-              ),
-            ),
-            Expanded(
-              child: ShaderMask(
-                shaderCallback:
-                    (rect) => LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: const [Colors.transparent, Colors.white],
-                      stops: [0, 18 / rect.height],
-                    ).createShader(rect),
-                blendMode: BlendMode.dstIn,
-                child: CustomScrollView(slivers: slivers),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -46,12 +48,27 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   bool get _selecting => _selected != null;
 
   void _setSelecting(Set<String>? value) {
-    setState(() => _selected = value);
+    final entering = _selected == null && value != null;
+    setState(() {
+      _selected = value;
+      _checkIntro = entering;
+    });
     listeningHidesNavbar.value = value != null;
+    if (entering) {
+      // Only the circles shown as selection starts pop in (`.sel-in`).
+      _introTimer?.cancel();
+      _introTimer = Timer(const Duration(milliseconds: 300), () {
+        if (mounted) setState(() => _checkIntro = false);
+      });
+    }
   }
+
+  bool _checkIntro = false;
+  Timer? _introTimer;
 
   @override
   void dispose() {
+    _introTimer?.cancel();
     _query.dispose();
     listeningHidesNavbar.value = false;
     super.dispose();
@@ -124,24 +141,28 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 key: const Key('downloads_cancel_select'),
                 icon: ListeningIcons.close,
                 size: ListeningTokens.headerIcon,
+                iconSize: 24,
                 semanticLabel: ls.cancel,
                 onPressed: () => _setSelecting(null),
               ),
-              trailing: ListeningTextButton(
-                key: const Key('downloads_select_all'),
-                label: everything ? ls.deselectAll : ls.selectAll,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                padding: 10,
-                onPressed:
-                    () => setState(
-                      () =>
-                          _selected =
-                              everything
-                                  ? <String>{}
-                                  : shown.map((r) => r.key).toSet(),
-                    ),
-              ),
+              trailing:
+                  shown.isEmpty
+                      ? null
+                      : ListeningTextButton(
+                        key: const Key('downloads_select_all'),
+                        label: everything ? ls.deselectAll : ls.selectAll,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        padding: 10,
+                        onPressed:
+                            () => setState(
+                              () =>
+                                  _selected =
+                                      everything
+                                          ? <String>{}
+                                          : shown.map((r) => r.key).toSet(),
+                            ),
+                      ),
             )
             : ListeningScreenBar(
               title: ls.downloads,
@@ -205,6 +226,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             isCurrent: current,
             isPlaying: current && audio.isPlaying,
             selected: ticked,
+            checkIntro: _checkIntro,
             onTap:
                 _selecting
                     ? toggle
@@ -224,22 +246,34 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         extendBody: true,
-        body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              bar,
-              if (all.isNotEmpty)
-                ListeningSearchBar(
-                  key: const Key('downloads_search'),
-                  controller: _query,
-                  hint: ls.searchSurah,
-                  margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                  onChanged: (_) => setState(() {}),
-                ),
-              Expanded(child: body),
-            ],
-          ),
+        body: Stack(
+          children: [
+            // `.ptop::before` behind the screen bar (status bar + 56 + 18).
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: MediaQuery.paddingOf(context).top + 56 + 18,
+              child: const ListeningTopFade(),
+            ),
+            SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  bar,
+                  if (all.isNotEmpty)
+                    ListeningSearchBar(
+                      key: const Key('downloads_search'),
+                      controller: _query,
+                      hint: ls.searchSurah,
+                      margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  Expanded(child: body),
+                ],
+              ),
+            ),
+          ],
         ),
         bottomNavigationBar:
             _selecting

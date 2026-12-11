@@ -36,22 +36,107 @@ Future<void> showFullPlayer(BuildContext context) async {
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: ListeningColors.of(context).bg,
+      // The frame draws the sheet (fill, corners, shadow) so a drag moves
+      // all of it; the prototype's own drag rule closes it.
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      enableDrag: false,
       barrierColor: ListeningColors.of(context).scrim,
       constraints: const BoxConstraints(maxWidth: 640),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ListeningTokens.radiusSheet),
-        ),
+      // `.player.on{transition:transform 560ms cubic-bezier(.16,1,.3,1)}`,
+      // closing 340ms cubic-bezier(.4,0,.6,1).
+      sheetAnimationStyle: AnimationStyle(
+        duration: const Duration(milliseconds: 560),
+        reverseDuration: const Duration(milliseconds: 340),
+        curve: const Cubic(.16, 1, .3, 1),
+        reverseCurve: const Cubic(.4, 0, .6, 1),
       ),
       builder:
           (_) => ChangeNotifierProvider<ListeningController>.value(
             value: controller,
-            child: const ListeningFullPlayer(),
+            child: const _PlayerSheetFrame(child: ListeningFullPlayer()),
           ),
     );
   } finally {
     listeningPlayerOpen.value = false;
+  }
+}
+
+/// The player sheet itself: page colour, top corners, the prototype's
+/// shadow (`0 -18px 40px -18px rgba(10,4,24,.45)`), and drag to close past
+/// 90px, or past 30px with a flick over 500px/s.
+class _PlayerSheetFrame extends StatefulWidget {
+  const _PlayerSheetFrame({required this.child});
+  final Widget child;
+
+  @override
+  State<_PlayerSheetFrame> createState() => _PlayerSheetFrameState();
+}
+
+class _PlayerSheetFrameState extends State<_PlayerSheetFrame>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _back = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+  )..addListener(() => setState(() => _dy = _from * (1 - _back.value)));
+  double _dy = 0;
+  double _from = 0;
+  bool _closing = false;
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
+
+  void _update(DragUpdateDetails d) {
+    if (_closing) return;
+    _back.stop();
+    setState(() => _dy = (_dy + d.delta.dy).clamp(0.0, double.infinity));
+  }
+
+  void _end(DragEndDetails d) {
+    if (_closing) return;
+    final v = d.velocity.pixelsPerSecond.dy;
+    if (_dy > 90 || (_dy > 30 && v > 500)) {
+      _closing = true;
+      Navigator.of(context).maybePop();
+      return;
+    }
+    _from = _dy;
+    _back
+      ..value = 0
+      ..animateTo(1, curve: Curves.easeOut);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ListeningColors.of(context);
+    const radius = BorderRadius.vertical(
+      top: Radius.circular(ListeningTokens.radiusSheet),
+    );
+    return GestureDetector(
+      onVerticalDragUpdate: _update,
+      onVerticalDragEnd: _end,
+      child: Transform.translate(
+        offset: Offset(0, _dy),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.bg,
+            borderRadius: radius,
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x730A0418),
+                offset: Offset(0, -18),
+                blurRadius: 33.8,
+                spreadRadius: -18,
+              ),
+            ],
+          ),
+          child: ClipRRect(borderRadius: radius, child: widget.child),
+        ),
+      ),
+    );
   }
 }
 
@@ -67,8 +152,50 @@ String formatListeningTime(Duration d) {
 }
 
 /// The full player: surah, reciter, seek bar and controls (Minimal style).
-class ListeningFullPlayer extends StatelessWidget {
+class ListeningFullPlayer extends StatefulWidget {
   const ListeningFullPlayer({super.key});
+
+  @override
+  State<ListeningFullPlayer> createState() => _ListeningFullPlayerState();
+}
+
+class _ListeningFullPlayerState extends State<ListeningFullPlayer>
+    with SingleTickerProviderStateMixin {
+  // `.player.enter>*{animation:plIn 520ms cubic-bezier(.16,1,.3,1)}`, the
+  // four blocks 40ms apart, each rising 18px as it fades in.
+  late final AnimationController _enter = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 640),
+  )..forward();
+
+  @override
+  void dispose() {
+    _enter.dispose();
+    super.dispose();
+  }
+
+  Widget _rise(int i, Widget child) {
+    final a = CurvedAnimation(
+      parent: _enter,
+      curve: Interval(
+        i * 40 / 640,
+        (i * 40 + 520) / 640,
+        curve: const Cubic(.16, 1, .3, 1),
+      ),
+    );
+    return FadeTransition(
+      opacity: a,
+      child: AnimatedBuilder(
+        animation: a,
+        child: child,
+        builder:
+            (_, child) => Transform.translate(
+              offset: Offset(0, 18 * (1 - a.value)),
+              child: child,
+            ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +218,7 @@ class ListeningFullPlayer extends StatelessWidget {
         14 +
         56 + // gap, reciter row
         14 +
-        16 +
+        20 +
         4 +
         scale.scale(12) * 1.3 + // seek with times
         14 +
@@ -105,22 +232,31 @@ class ListeningFullPlayer extends StatelessWidget {
         child: IntrinsicHeight(
           child: Column(
             children: [
-              const _MinimiseHandle(),
+              _rise(0, const _MinimiseHandle()),
               const SizedBox(height: 4),
-              _ArtPanel(surah: surah, minHeight: art),
+              _rise(1, _ArtPanel(surah: surah, minHeight: art)),
               const SizedBox(height: 14),
-              _ReciterLine(reciter: reciter, surah: surah),
+              _rise(2, _ReciterLine(reciter: reciter, surah: surah)),
               const Spacer(),
               const SizedBox(height: 14),
-              ValueListenableBuilder<bool>(
-                valueListenable: audio.waitingForNetwork,
-                builder:
-                    (context, waiting, _) =>
-                        waiting ? const _WaitingBar() : const SizedBox.shrink(),
+              _rise(
+                3,
+                Column(
+                  children: [
+                    ValueListenableBuilder<bool>(
+                      valueListenable: audio.waitingForNetwork,
+                      builder:
+                          (context, waiting, _) =>
+                              waiting
+                                  ? const _WaitingBar()
+                                  : const SizedBox.shrink(),
+                    ),
+                    const _SeekBar(),
+                    const SizedBox(height: 14),
+                    const _Controls(),
+                  ],
+                ),
               ),
-              const _SeekBar(),
-              const SizedBox(height: 14),
-              const _Controls(),
             ],
           ),
         ),
@@ -135,8 +271,11 @@ class _MinimiseHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
-    Widget bar(double angle) => Transform.rotate(
+    // The bars pivot on their inner ends (`transform-origin: right/left
+    // center`), so the point stays on the centre line.
+    Widget bar(double angle, Alignment pivot) => Transform.rotate(
       angle: angle,
+      alignment: pivot,
       child: Container(
         width: 22,
         height: 5,
@@ -150,22 +289,34 @@ class _MinimiseHandle extends StatelessWidget {
       button: true,
       label: context.ls.minimisePlayer,
       excludeSemantics: true,
-      child: InkWell(
-        key: const Key('player_minimise'),
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => Navigator.of(context).maybePop(),
-        child: SizedBox(
-          width: 72,
-          height: 40,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Transform.translate(offset: const Offset(2, 0), child: bar(0.3)),
-              Transform.translate(
-                offset: const Offset(-2, 0),
-                child: bar(-0.3),
+      // `.pl-chev{width:72px;height:36px;border-radius:18px}`,
+      // `:active{background:var(--tint)}`, no ripple.
+      child: SizedBox(
+        height: 40,
+        child: Center(
+          child: InkWell(
+            key: const Key('player_minimise'),
+            borderRadius: BorderRadius.circular(18),
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: c.tint7,
+            onTap: () => Navigator.of(context).maybePop(),
+            child: SizedBox(
+              width: 72,
+              height: 36,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Transform.translate(
+                    offset: const Offset(2, 0),
+                    child: bar(0.3, Alignment.centerRight),
+                  ),
+                  Transform.translate(
+                    offset: const Offset(-2, 0),
+                    child: bar(-0.3, Alignment.centerLeft),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -215,6 +366,7 @@ class _ArtPanel extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 20,
+              height: 1.2,
               fontWeight: FontWeight.w700,
               color: c.ink,
             ),
@@ -251,9 +403,10 @@ class _ReciterLine extends StatelessWidget {
               button: true,
               label: context.ls.changeReciter(reciter.reciterName),
               excludeSemantics: true,
-              child: InkWell(
+              // `.pl-q:active{transform:scale(.985)}`, no ripple.
+              child: ListeningPressScale(
                 key: const Key('player_change_reciter'),
-                borderRadius: BorderRadius.circular(16),
+                scale: 0.985,
                 onTap: () => showChangeReciterSheet(context, surah, reciter),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -288,6 +441,7 @@ class _ReciterLine extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 16,
+                                      height: 1.25,
                                       fontWeight: FontWeight.w700,
                                       color: c.ink,
                                     ),
@@ -317,7 +471,9 @@ class _ReciterLine extends StatelessWidget {
               ),
             ),
           ),
-          if (state != SurahDownloadState.downloaded)
+          if (state != SurahDownloadState.downloaded) ...[
+            // `.pl-q-a{gap:12px}`
+            const SizedBox(width: 12),
             _PlayerDownloadCircle(
               state: state,
               progress: progress,
@@ -329,6 +485,7 @@ class _ReciterLine extends StatelessWidget {
                 context.listening.download(context, reciter, surah);
               },
             ),
+          ],
         ],
       ),
     );
@@ -419,6 +576,56 @@ class _WaitingBar extends StatelessWidget {
   }
 }
 
+/// The seek track: 4px for both parts (no thicker played part) and the
+/// full width, as the prototype's range input.
+class _FlatTrackShape extends RoundedRectSliderTrackShape {
+  const _FlatTrackShape();
+
+  @override
+  Rect getPreferredRect({
+    required RenderBox parentBox,
+    Offset offset = Offset.zero,
+    required SliderThemeData sliderTheme,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) {
+    final h = sliderTheme.trackHeight ?? 4;
+    return Rect.fromLTWH(
+      offset.dx,
+      offset.dy + (parentBox.size.height - h) / 2,
+      parentBox.size.width,
+      h,
+    );
+  }
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 2,
+  }) => super.paint(
+    context,
+    offset,
+    parentBox: parentBox,
+    sliderTheme: sliderTheme,
+    enableAnimation: enableAnimation,
+    textDirection: textDirection,
+    thumbCenter: thumbCenter,
+    secondaryOffset: secondaryOffset,
+    isDiscrete: isDiscrete,
+    isEnabled: isEnabled,
+    additionalActiveTrackHeight: 0,
+  );
+}
+
 /// Seek bar: only this widget follows the position.
 class _SeekBar extends StatefulWidget {
   const _SeekBar();
@@ -461,18 +668,23 @@ class _SeekBarState extends State<_SeekBar> {
                 thumbColor: c.accent,
                 overlayShape: SliderComponentShape.noOverlay,
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                trackShape: const _FlatTrackShape(),
               ),
-              child: Slider(
-                key: const Key('player_seek'),
-                value: value,
-                max: max > 0 ? max : 1,
-                onChanged: max > 0 ? (v) => setState(() => _drag = v) : null,
-                onChangeEnd: (v) async {
-                  await audio.audioPlayer.seek(
-                    Duration(milliseconds: v.round()),
-                  );
-                  if (mounted) setState(() => _drag = null);
-                },
+              // `.seek input{height:20px}`, one 4px track edge to edge.
+              child: SizedBox(
+                height: 20,
+                child: Slider(
+                  key: const Key('player_seek'),
+                  value: value,
+                  max: max > 0 ? max : 1,
+                  onChanged: max > 0 ? (v) => setState(() => _drag = v) : null,
+                  onChangeEnd: (v) async {
+                    await audio.audioPlayer.seek(
+                      Duration(milliseconds: v.round()),
+                    );
+                    if (mounted) setState(() => _drag = null);
+                  },
+                ),
               ),
             ),
             const SizedBox(height: 4),
@@ -505,7 +717,11 @@ class _Controls extends StatelessWidget {
     final audio = context.watch<AudioPlayerProvider>();
     final player = audio.audioPlayer;
     final ls = context.ls;
-    final hasNext = player.hasNext;
+    // Ends of the queue, whatever the repeat mode (`nextOf` doesn't wrap).
+    final seq = player.sequenceState;
+    final index = seq.currentIndex;
+    final hasNext = index != null && index < seq.sequence.length - 1;
+    final hasPrevious = index != null && index > 0;
     final speed = audio.playbackSpeed;
     final speedText = '${_trim(speed)}×';
     final loop = player.loopMode;
@@ -519,6 +735,7 @@ class _Controls extends StatelessWidget {
       VoidCallback? onTap,
       Color? fill,
       List<BoxShadow>? shadow,
+      double? pressScale,
     }) => Semantics(
       button: true,
       enabled: onTap != null,
@@ -527,20 +744,32 @@ class _Controls extends StatelessWidget {
       // `.cb[disabled]{opacity:.3}`
       child: Opacity(
         opacity: onTap == null ? 0.3 : 1,
-        child: InkResponse(
-          key: key,
-          onTap: onTap,
-          radius: size / 2,
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: fill,
-              boxShadow: shadow,
-            ),
-            child: Center(child: child),
-          ),
+        child: Builder(
+          builder: (context) {
+            final face = Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: fill,
+                boxShadow: shadow,
+              ),
+              child: Center(child: child),
+            );
+            return pressScale != null
+                ? ListeningPressScale(
+                  key: key,
+                  scale: pressScale,
+                  onTap: onTap,
+                  child: face,
+                )
+                : InkResponse(
+                  key: key,
+                  onTap: onTap,
+                  radius: size / 2,
+                  child: face,
+                );
+          },
         ),
       ),
     );
@@ -570,7 +799,9 @@ class _Controls extends StatelessWidget {
               LoopMode.all => ls.repeatAll,
             });
           },
+          // The badge sits against the 48px button, not the icon.
           child: Stack(
+            fit: StackFit.expand,
             alignment: Alignment.center,
             children: [
               Icon(
@@ -610,7 +841,7 @@ class _Controls extends StatelessWidget {
           size: 52,
           label: ls.previousSurah,
           onTap:
-              player.hasPrevious || player.position > const Duration(seconds: 5)
+              hasPrevious || player.position > const Duration(seconds: 5)
                   ? () {
                     if (player.position > const Duration(seconds: 5)) {
                       player.seek(Duration.zero);
@@ -635,11 +866,14 @@ class _Controls extends StatelessWidget {
               key: const Key('player_play_pause'),
               size: 56,
               fill: c.accent,
+              // `.bigplay:active{transform:scale(.95)}`
+              pressScale: 0.95,
               shadow: [
                 BoxShadow(
                   color: c.accent,
                   offset: const Offset(0, 6),
-                  blurRadius: 14,
+                  // CSS blur 14.
+                  blurRadius: 11.3,
                   spreadRadius: -10,
                 ),
               ],
@@ -652,13 +886,7 @@ class _Controls extends StatelessWidget {
               onTap: () => playing ? audio.pause() : audio.play(),
               child:
                   buffering
-                      ? SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: c.onAccent,
-                        ),
-                      )
+                      ? _Spinner(color: c.onAccent)
                       : Icon(
                         playing ? ListeningIcons.pause : ListeningIcons.play,
                         size: 15,
@@ -816,13 +1044,14 @@ class _MiniCard extends StatelessWidget {
               BoxShadow(
                 color: Color(0xBF490094),
                 offset: Offset(0, 18),
-                blurRadius: 34,
+                // CSS blur 34 / 6.
+                blurRadius: 28.6,
                 spreadRadius: -16,
               ),
               BoxShadow(
                 color: Color(0x591C182B),
                 offset: Offset(0, 2),
-                blurRadius: 6,
+                blurRadius: 4.33,
                 spreadRadius: -2,
               ),
             ],
@@ -1106,6 +1335,29 @@ class _MiniPlayButton extends StatelessWidget {
 class _StarColumnPainter extends CustomPainter {
   const _StarColumnPainter();
 
+  static final Path _star = () {
+    const pts = [
+      Offset(22, 6), Offset(26.7, 10.7), Offset(33.3, 10.7), //
+      Offset(33.3, 17.3), Offset(38, 22), Offset(33.3, 26.7), //
+      Offset(33.3, 33.3), Offset(26.7, 33.3), Offset(22, 38), //
+      Offset(17.3, 33.3), Offset(10.7, 33.3), Offset(10.7, 26.7), //
+      Offset(6, 22), Offset(10.7, 17.3), Offset(10.7, 10.7), //
+      Offset(17.3, 10.7),
+    ];
+    final p = Path()..addPolygon(pts, true);
+    for (final (from, to) in const [
+      (Offset(0, 0), Offset(10.7, 10.7)),
+      (Offset(44, 0), Offset(33.3, 10.7)),
+      (Offset(0, 44), Offset(10.7, 33.3)),
+      (Offset(44, 44), Offset(33.3, 33.3)),
+    ]) {
+      p
+        ..moveTo(from.dx, from.dy)
+        ..lineTo(to.dx, to.dy);
+    }
+    return p;
+  }();
+
   @override
   void paint(Canvas canvas, Size size) {
     const tile = 44.0;
@@ -1120,22 +1372,10 @@ class _StarColumnPainter extends CustomPainter {
       y < size.height;
       y += tile
     ) {
-      final c = Offset(tile / 2, y + tile / 2);
-      const h = 9.0;
-      canvas.drawRect(
-        Rect.fromCenter(center: c, width: 2 * h, height: 2 * h),
-        paint,
-      );
-      canvas.save();
-      canvas.translate(c.dx, c.dy);
-      canvas.rotate(math.pi / 4);
-      canvas.drawRect(
-        Rect.fromCenter(center: Offset.zero, width: 2 * h, height: 2 * h),
-        paint,
-      );
-      canvas.restore();
-      canvas.drawLine(Offset(0, y), Offset(tile, y + tile), paint);
-      canvas.drawLine(Offset(tile, y), Offset(0, y + tile), paint);
+      // The prototype's mask: one 8-point star outline (`M22 6l4.7 4.7
+      // h6.6v6.6L38 22…`) with short spokes from the tile corners to it
+      // (`M0 0l10.7 10.7…`).
+      canvas.drawPath(_star.shift(Offset(0, y)), paint);
     }
   }
 
@@ -1157,7 +1397,67 @@ class _SquarePhoto extends StatelessWidget {
         mainReciterId: reciter.mainReciterId,
         size: size,
         square: true,
+        // `.ph{object-fit:cover}`: centre-cropped.
+        alignment: Alignment.center,
       ),
     ),
   );
+}
+
+/// `.bigplay .spin`: a 20px three-quarter ring (2.5px) turning once every
+/// 0.9s, linear.
+class _Spinner extends StatefulWidget {
+  const _Spinner({required this.color});
+  final Color color;
+
+  @override
+  State<_Spinner> createState() => _SpinnerState();
+}
+
+class _SpinnerState extends State<_Spinner>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _turn = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+    turns: _turn,
+    child: CustomPaint(
+      size: const Size.square(20),
+      painter: _ArcPainter(widget.color),
+    ),
+  );
+}
+
+class _ArcPainter extends CustomPainter {
+  const _ArcPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 2.5;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    // The top quarter is clear (`border-top-color: transparent`).
+    canvas.drawArc(
+      rect,
+      -math.pi / 4,
+      math.pi * 1.5,
+      false,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ArcPainter old) => old.color != color;
 }

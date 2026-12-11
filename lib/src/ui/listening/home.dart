@@ -388,10 +388,13 @@ class _ContinueCard extends StatelessWidget {
             trailing:
                 playing
                     ? _FolioDisc(
+                      // `.folio.cl .play-l .eq{height:14px}`, 3.5px bars 3 apart.
                       child: ListeningEqualiser(
                         playing: true,
                         color: c.folioOnAccent,
-                        size: 16,
+                        size: 14,
+                        barWidth: 3.5,
+                        gap: 3,
                       ),
                     )
                     : null,
@@ -403,7 +406,7 @@ class _ContinueCard extends StatelessWidget {
 }
 
 /// The Continue listening card (prototype `.folio.cl`).
-class _FolioCard extends StatelessWidget {
+class _FolioCard extends StatefulWidget {
   const _FolioCard({
     super.key,
     required this.onTap,
@@ -424,7 +427,21 @@ class _FolioCard extends StatelessWidget {
   final Widget? trailing;
 
   @override
+  State<_FolioCard> createState() => _FolioCardState();
+}
+
+class _FolioCardState extends State<_FolioCard> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final onTap = widget.onTap;
+    final eyebrow = widget.eyebrow;
+    final title = widget.title;
+    final surahId = widget.surahId;
+    final reciter = widget.reciter;
+    final sub = widget.sub;
+    final trailing = widget.trailing;
     final c = ListeningColors.of(context);
     final radius = BorderRadius.circular(ListeningTokens.radiusCard);
     return Container(
@@ -438,6 +455,8 @@ class _FolioCard extends StatelessWidget {
         child: InkWell(
           borderRadius: radius,
           onTap: onTap,
+          // `.folio.cl:active .play-l{transform:scale(.94)}`
+          onHighlightChanged: (v) => setState(() => _pressed = v),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Column(
@@ -546,14 +565,19 @@ class _FolioCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      trailing ??
-                          _FolioDisc(
-                            child: Icon(
-                              ListeningIcons.play,
-                              size: 16,
-                              color: c.folioOnAccent,
+                      AnimatedScale(
+                        scale: _pressed ? 0.94 : 1,
+                        duration: const Duration(milliseconds: 140),
+                        child:
+                            trailing ??
+                            _FolioDisc(
+                              child: Icon(
+                                ListeningIcons.play,
+                                size: 16,
+                                color: c.folioOnAccent,
+                              ),
                             ),
-                          ),
+                      ),
                     ],
                   ),
                 ),
@@ -584,7 +608,8 @@ class _FolioDisc extends StatelessWidget {
           BoxShadow(
             color: c.folioAccent,
             offset: const Offset(0, 6),
-            blurRadius: 14,
+            // CSS blur 14.
+            blurRadius: 11.26,
             spreadRadius: -8,
           ),
         ],
@@ -711,7 +736,8 @@ class _SuggestedCard extends StatelessWidget {
                                 Shadow(
                                   color: Color(0x59000000),
                                   offset: Offset(0, 1),
-                                  blurRadius: 2,
+                                  // CSS blur 2.
+                                  blurRadius: 0.87,
                                 ),
                               ],
                             ),
@@ -1039,9 +1065,11 @@ class _HomeSkeleton extends StatelessWidget {
                 physics: const NeverScrollableScrollPhysics(),
                 child: Row(
                   children: [
-                    for (var i = 0; i < 5; i++)
+                    // `[1,2,3,4]` 72px items, 16 apart, 10 between circle
+                    // and label.
+                    for (var i = 0; i < 4; i++)
                       const Padding(
-                        padding: EdgeInsetsDirectional.only(end: 10),
+                        padding: EdgeInsetsDirectional.only(end: 16),
                         child: SizedBox(
                           width: 72,
                           child: Column(
@@ -1051,7 +1079,7 @@ class _HomeSkeleton extends StatelessWidget {
                                 height: 72,
                                 circle: true,
                               ),
-                              SizedBox(height: 8),
+                              SizedBox(height: 10),
                               ListeningSkeleton(
                                 width: 60,
                                 height: 10,

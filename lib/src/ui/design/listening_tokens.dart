@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../extensions/theme_extension.dart';
@@ -120,13 +122,14 @@ class ListeningColors {
           ? const BoxShadow(
             color: Color(0x80000000),
             offset: Offset(0, 6),
-            blurRadius: 18,
+            // CSS blur 18 / 16 (Flutter blurRadius = (b/2 - .5) / .577).
+            blurRadius: 14.7,
             spreadRadius: -10,
           )
           : const BoxShadow(
             color: Color(0x47281050),
             offset: Offset(0, 6),
-            blurRadius: 16,
+            blurRadius: 13,
             spreadRadius: -10,
           );
 
@@ -147,24 +150,27 @@ class ListeningColors {
   Gradient get folio =>
       isDark
           ? const LinearGradient(colors: [Color(0xFF2B2242), Color(0xFF2B2242)])
+          // `linear-gradient(135deg, …)`: a true 45° axis.
           : const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
             colors: [Color(0xFF5A12B4), Color(0xFF490094), Color(0xFF3B0079)],
             stops: [0, 0.55, 1],
+            transform: CssAngleGradient(135),
           );
   BoxShadow get folioShadow =>
       isDark
           ? const BoxShadow(
             color: Color(0x8C000000),
             offset: Offset(0, 8),
-            blurRadius: 20,
+            // CSS blur 20 / 34.
+            blurRadius: 16.45,
             spreadRadius: -10,
           )
           : const BoxShadow(
             color: Color(0xBF490094),
             offset: Offset(0, 18),
-            blurRadius: 34,
+            blurRadius: 28.6,
             spreadRadius: -18,
           );
   Color get folioInk =>
@@ -190,6 +196,28 @@ class ListeningColors {
 /// Stretches a [RadialGradient] of radius 1 centred at the top-left corner
 /// into an ellipse of [rx] × width by [ry] × height, as CSS sizes
 /// `radial-gradient(rx% ry% at 0% 0%, …)`.
+/// CSS `linear-gradient(<angle>)` for a left-to-right [LinearGradient]:
+/// turns the axis to [degrees] (0 = up, clockwise) and sizes it so the
+/// corners land on 0% and 100%, as CSS does.
+class CssAngleGradient extends GradientTransform {
+  const CssAngleGradient(this.degrees);
+  final double degrees;
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
+    final a = degrees * math.pi / 180;
+    final length =
+        (bounds.width * math.sin(a)).abs() +
+        (bounds.height * math.cos(a)).abs();
+    final c = bounds.center;
+    return Matrix4.identity()
+      ..translateByDouble(c.dx, c.dy, 0, 1)
+      ..rotateZ(a - math.pi / 2)
+      ..scaleByDouble(length / bounds.width, 1, 1, 1)
+      ..translateByDouble(-c.dx, -c.dy, 0, 1);
+  }
+}
+
 class _EllipseFromTopLeft extends GradientTransform {
   const _EllipseFromTopLeft(this.rx, this.ry);
   final double rx;

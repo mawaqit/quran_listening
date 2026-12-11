@@ -175,7 +175,7 @@ class _MissingSheetState extends State<_MissingSheet> {
                   )
                   : ListView.separated(
                     shrinkWrap: !_full,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     itemCount: shown.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, i) {
@@ -264,7 +264,7 @@ class _MissingSheetState extends State<_MissingSheet> {
                   )
                   : ListView.separated(
                     shrinkWrap: !_full,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder:
@@ -393,7 +393,7 @@ class _RecitationSheet extends StatelessWidget {
     if (riwayat.length > 1) {
       return ls.recitationExplainRiwayat;
     }
-    return null;
+    return ls.recitationExplainRiwayat;
   }
 
   @override
@@ -403,6 +403,7 @@ class _RecitationSheet extends StatelessWidget {
     final explain = _explanation(ls);
     return SafeArea(
       top: false,
+      bottom: false,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -559,6 +560,7 @@ class _RecitationRow extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 12),
                   ListeningCheckCircle(checked: selected),
                 ],
               ),

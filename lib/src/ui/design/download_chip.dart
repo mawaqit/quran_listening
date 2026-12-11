@@ -52,8 +52,8 @@ class DownloadChip extends StatelessWidget {
             child: Container(
               width: size,
               height: size,
-              // Idle: a `tint-2` disc. Busy: just the ring (r 9 of 22,
-              // stroke 2.2 → ~19.6px wide, ~2.4px thick) and an 8px ✕.
+              // Idle: a `tint-2` disc. Busy: just the ring (24px SVG, r 9
+              // of 22, stroke 2.2 → 22px wide, 2.4px thick) and an 8px ✕.
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: downloading ? null : colors.tint12,
@@ -61,7 +61,7 @@ class DownloadChip extends StatelessWidget {
               child:
                   downloading
                       ? Padding(
-                        padding: EdgeInsets.all(size * (2 / 22)),
+                        padding: EdgeInsets.all(size / 24),
                         child: CustomPaint(
                           painter: ProgressRingPainter(
                             progress: progress,

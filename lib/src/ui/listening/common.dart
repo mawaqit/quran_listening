@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
@@ -40,7 +39,8 @@ class ListeningScreenBar extends StatelessWidget {
                   key: const Key('listening_screen_back'),
                   icon: ListeningIcons.back,
                   size: ListeningTokens.headerIcon,
-                  iconSize: 22,
+                  // `#device .ib[data-act=pop] .mi{font-size:28px}`
+                  iconSize: 28,
                   semanticLabel: context.ls.back,
                   onPressed: () => Navigator.of(context).maybePop(),
                 ),
@@ -54,13 +54,14 @@ class ListeningScreenBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 20,
+                    height: 1.2,
                     fontWeight: FontWeight.w700,
                     color: c.ink,
                   ),
                 ),
               ),
             ),
-            if (trailing != null) trailing!,
+            if (trailing != null) ...[const SizedBox(width: 6), trailing!],
           ],
         ),
       ),
@@ -482,7 +483,8 @@ class ListeningPrimaryButton extends StatelessWidget {
                 BoxShadow(
                   color: bg,
                   offset: const Offset(0, 10),
-                  blurRadius: 22,
+                  // CSS blur 22.
+                  blurRadius: 18.2,
                   spreadRadius: -12,
                 ),
             ],
@@ -493,8 +495,9 @@ class ListeningPrimaryButton extends StatelessWidget {
             child: InkWell(
               borderRadius: radius,
               onTap: onPressed,
-              child: SizedBox(
+              child: Container(
                 height: height,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -564,6 +567,12 @@ Future<T?> showListeningSheet<T>(
     backgroundColor: ListeningColors.of(context).bg,
     barrierColor: ListeningColors.of(context).scrim,
     constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: 640),
+    // `.sheet{transition:transform 320ms var(--ease)}`
+    sheetAnimationStyle: AnimationStyle(
+      duration: const Duration(milliseconds: 320),
+      reverseDuration: const Duration(milliseconds: 320),
+      curve: const Cubic(.2, .8, .2, 1),
+    ),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(ListeningTokens.radiusBottomSheet),
@@ -575,6 +584,8 @@ Future<T?> showListeningSheet<T>(
           children: [
             const ListeningGrabHandle(),
             Flexible(child: builder(context)),
+            // `.sheet{padding-bottom:calc(8px + var(--sab))}`
+            SizedBox(height: 8 + MediaQuery.paddingOf(context).bottom),
           ],
         ),
   );
@@ -741,6 +752,7 @@ class ListeningConfirm extends StatelessWidget {
     final iconColor = danger ? c.bad : c.accent;
     return SafeArea(
       top: false,
+      bottom: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
         child: Column(
@@ -756,12 +768,13 @@ class ListeningConfirm extends StatelessWidget {
               ),
               child: Icon(icon, size: 20, color: iconColor),
             ),
-            const SizedBox(height: 14),
+            // `.cf{gap:8px}`; `.sheet h2` makes the title 20.
+            const SizedBox(height: 8),
             Text(
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 20,
                 fontWeight: FontWeight.w700,
                 color: c.ink,
               ),
@@ -846,7 +859,8 @@ class _ListeningSkeletonState extends State<ListeningSkeleton>
 
   @override
   Widget build(BuildContext context) {
-    // `.sk`: a `--sk` → `--sk-2` → `--sk` band sliding across in 1.3s.
+    // `.sk`: a 400px `--sk` → `--sk-2` → `--sk` band, repeating, moving
+    // from -200px to 200px in 1.3s; small blocks see only part of it.
     final c = ListeningColors.of(context);
     final a = c.sk;
     final b = c.sk2;
@@ -860,6 +874,7 @@ class _ListeningSkeletonState extends State<ListeningSkeleton>
               gradient: LinearGradient(
                 colors: [a, b, a],
                 stops: const [0, 0.5, 1],
+                tileMode: TileMode.repeated,
                 transform: _Slide(_c.value),
               ),
               shape: widget.circle ? BoxShape.circle : BoxShape.rectangle,
@@ -877,7 +892,10 @@ class _Slide extends GradientTransform {
 
   @override
   Matrix4 transform(Rect bounds, {TextDirection? textDirection}) =>
-      Matrix4.translationValues(bounds.width * (t * 2 - 1), 0, 0);
+      Matrix4.identity()
+        ..translateByDouble(bounds.left - 200 + 400 * t, 0, 0, 1)
+        ..scaleByDouble(400 / bounds.width, 1, 1, 1)
+        ..translateByDouble(-bounds.left, 0, 0, 1);
 }
 
 /// Three bars that bounce while [playing] and freeze when paused.
@@ -887,11 +905,19 @@ class ListeningEqualiser extends StatefulWidget {
     required this.playing,
     this.color,
     this.size = 14,
+    this.barWidth,
+    this.gap,
   });
 
   final bool playing;
   final Color? color;
+
+  /// Height; also the width unless [barWidth] and [gap] are given.
   final double size;
+
+  /// Fixed bar width and gap (e.g. 3.5 and 3 on the Continue card).
+  final double? barWidth;
+  final double? gap;
 
   @override
   State<ListeningEqualiser> createState() => _ListeningEqualiserState();
@@ -937,13 +963,22 @@ class _ListeningEqualiserState extends State<ListeningEqualiser>
   Widget build(BuildContext context) {
     final color = widget.color ?? ListeningColors.of(context).accent;
     return ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: widget.size,
+      child: SizedBox(
+        width:
+            widget.barWidth != null && widget.gap != null
+                ? widget.barWidth! * 3 + widget.gap! * 2
+                : widget.size,
+        height: widget.size,
         child: AnimatedBuilder(
           animation: _c,
           builder:
               (_, __) => CustomPaint(
-                painter: _EqPainter(_c.value, color, frozen: !widget.playing),
+                painter: _EqPainter(
+                  _c.value,
+                  color,
+                  frozen: !widget.playing,
+                  barWidth: widget.barWidth,
+                ),
               ),
         ),
       ),
@@ -952,9 +987,10 @@ class _ListeningEqualiserState extends State<ListeningEqualiser>
 }
 
 class _EqPainter extends CustomPainter {
-  _EqPainter(this.t, this.color, {this.frozen = false});
+  _EqPainter(this.t, this.color, {this.frozen = false, this.barWidth});
   final double t;
   final Color color;
+  final double? barWidth;
 
   /// Paused: every bar rests at 45% (prototype `.paused .eq i`).
   final bool frozen;
@@ -962,14 +998,15 @@ class _EqPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = color;
-    final w = size.width / 5;
+    final w = barWidth ?? size.width / 5;
+    final step = (size.width - w) / 2;
     for (var i = 0; i < 3; i++) {
-      final phase = (t + i * 0.27) * 2 * math.pi;
-      final h =
-          frozen
-              ? size.height * 0.45
-              : size.height * (0.35 + 0.65 * (0.5 + 0.5 * math.sin(phase)));
-      final x = i * 2 * w;
+      // `@keyframes eq{0%,100%{scaleY(.35)}50%{scaleY(1)}}` ease-in-out,
+      // bars delayed by -.35s and -.7s.
+      final p = (t + i * 0.35) % 1;
+      final u = Curves.easeInOut.transform(p < 0.5 ? p * 2 : (1 - p) * 2);
+      final h = size.height * (frozen ? 0.45 : 0.35 + 0.65 * u);
+      final x = i * step;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(x, size.height - h, w, h),
@@ -987,65 +1024,140 @@ class _EqPainter extends CustomPainter {
 
 /// The 24px check circle of selection rows and the recitation sheet
 /// (`.ck`). Off: a 1.75px ring in ink-3 at half opacity. On: an accent disc
-/// with an on-accent tick and a 4px tint ring; it pops in.
+/// with an on-accent tick and a 4px tint ring. Toggling cross-fades in
+/// 180ms; with [intro] (selection mode just started) it pops in from 0.4
+/// over 240ms (`ckIn`).
 ///
 /// The `check` glyph is a solid disc with the tick cut out, so it is drawn
 /// at full size in accent over an on-accent disc that shows through the tick.
-class ListeningCheckCircle extends StatelessWidget {
-  const ListeningCheckCircle({super.key, required this.checked});
+class ListeningCheckCircle extends StatefulWidget {
+  const ListeningCheckCircle({
+    super.key,
+    required this.checked,
+    this.intro = false,
+  });
   final bool checked;
+  final bool intro;
+
+  @override
+  State<ListeningCheckCircle> createState() => _ListeningCheckCircleState();
+}
+
+class _ListeningCheckCircleState extends State<ListeningCheckCircle>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _intro = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    value: widget.intro ? 0 : 1,
+  );
+  late final Animation<double> _curve = CurvedAnimation(
+    parent: _intro,
+    curve: const Cubic(.2, .8, .2, 1),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.intro) _intro.forward();
+  }
+
+  @override
+  void dispose() {
+    _intro.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
-    return SizedBox.square(
-      dimension: 24,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 180),
-        switchInCurve: const Cubic(.2, .8, .2, 1),
-        transitionBuilder:
-            (child, a) => FadeTransition(
-              opacity: a,
-              child: ScaleTransition(
-                scale: Tween(begin: 0.4, end: 1.0).animate(a),
-                child: child,
-              ),
-            ),
-        child:
-            checked
-                ? DecoratedBox(
-                  key: const ValueKey(true),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [BoxShadow(color: c.tint22, spreadRadius: 4)],
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: 18,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: c.onAccent,
+    final checked = widget.checked;
+    return FadeTransition(
+      opacity: _curve,
+      child: ScaleTransition(
+        scale: Tween(begin: 0.4, end: 1.0).animate(_curve),
+        child: SizedBox.square(
+          dimension: 24,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child:
+                checked
+                    ? DecoratedBox(
+                      key: const ValueKey(true),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(color: c.tint22, spreadRadius: 4),
+                        ],
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
+                            width: 18,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: c.onAccent,
+                            ),
+                          ),
+                          Icon(ListeningIcons.check, size: 24, color: c.accent),
+                        ],
+                      ),
+                    )
+                    : DecoratedBox(
+                      key: const ValueKey(false),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: c.ink3.withValues(alpha: 0.5),
+                          width: 1.75,
                         ),
                       ),
-                      Icon(ListeningIcons.check, size: 24, color: c.accent),
-                    ],
-                  ),
-                )
-                : DecoratedBox(
-                  key: const ValueKey(false),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: c.ink3.withValues(alpha: 0.5),
-                      width: 1.75,
+                      child: const SizedBox.expand(),
                     ),
-                  ),
-                  child: const SizedBox.expand(),
-                ),
+          ),
+        ),
       ),
     );
   }
+}
+
+/// Shrinks while pressed (CSS `:active{transform:scale(…)}`, .14s) and taps
+/// without a ripple.
+class ListeningPressScale extends StatefulWidget {
+  const ListeningPressScale({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.scale = 0.95,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final double scale;
+
+  @override
+  State<ListeningPressScale> createState() => _ListeningPressScaleState();
+}
+
+class _ListeningPressScaleState extends State<ListeningPressScale> {
+  bool _down = false;
+
+  void _set(bool down) {
+    if (widget.onTap != null && down != _down) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTapDown: (_) => _set(true),
+    onTapUp: (_) => _set(false),
+    onTapCancel: () => _set(false),
+    onTap: widget.onTap,
+    child: AnimatedScale(
+      scale: _down ? widget.scale : 1,
+      duration: const Duration(milliseconds: 140),
+      child: widget.child,
+    ),
+  );
 }

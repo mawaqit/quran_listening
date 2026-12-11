@@ -59,7 +59,11 @@ class SurahDownloadControl extends StatelessWidget {
     final state = surahDownloadState(d, reciter.id, surah.id);
     final title = surahTitle(surah);
     final ls = context.ls;
-    return DownloadChip(
+    // `.st-dl[aria-disabled="true"]{opacity:.35}` offline.
+    final offline = context.select<ListeningController, bool>(
+      (l) => l.connectivity.isOffline,
+    );
+    final chip = DownloadChip(
       key: Key('surah_download_${surah.id}'),
       state: state,
       progress: surahDownloadProgress(d, reciter.id, surah.id),
@@ -79,6 +83,9 @@ class SurahDownloadControl extends StatelessWidget {
         showListeningToast(context, ls.downloadCancelled(surah.name ?? title));
       },
     );
+    return offline && state == SurahDownloadState.notDownloaded
+        ? Opacity(opacity: 0.35, child: chip)
+        : chip;
   }
 }
 
@@ -96,6 +103,7 @@ class ListeningSurahTile extends StatelessWidget {
     this.onLongPress,
     this.download,
     this.selected,
+    this.checkIntro = false,
     this.reciterPage = false,
   });
 
@@ -122,6 +130,9 @@ class ListeningSurahTile extends StatelessWidget {
 
   /// Selection mode: null = off, otherwise whether this row is ticked.
   final bool? selected;
+
+  /// Selection mode just started: the check circle pops in.
+  final bool checkIntro;
 
   @override
   Widget build(BuildContext context) {
@@ -170,17 +181,19 @@ class ListeningSurahTile extends StatelessWidget {
                       ignoring: selecting,
                       child: _PlayDisc(
                         key: Key('surah_play_${surah.id}'),
-                        playing: isCurrent && isPlaying,
+                        // Selection rows always show play (`selTileHTML`).
+                        playing: !selecting && isCurrent && isPlaying,
                         label:
-                            isCurrent && isPlaying
+                            !selecting && isCurrent && isPlaying
                                 ? ls.pauseSurah(title)
                                 : ls.playSurah(title),
                         onPressed: onPlayPause ?? onTap,
                       ),
                     ),
                   ),
-                  // Row gap 4 + `.st-main` padding 4 (+8 while selecting).
-                  SizedBox(width: selecting ? 16 : 8),
+                  // Row gap 4 + `.st-main` padding 4; selecting, gap 4 +
+                  // `.t` padding 8.
+                  SizedBox(width: selecting ? 12 : 8),
                   Expanded(
                     child: Semantics(
                       button: !selecting,
@@ -205,7 +218,10 @@ class ListeningSurahTile extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w600,
-                                      color: isCurrent ? c.accent : c.ink,
+                                      color:
+                                          isCurrent && !selecting
+                                              ? c.accent
+                                              : c.ink,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -222,7 +238,7 @@ class ListeningSurahTile extends StatelessWidget {
                               ),
                             ),
                             if (!reciterPage) ...[
-                              const SizedBox(width: 10),
+                              SizedBox(width: selecting ? 4 : 10),
                               glyph(endPad: selecting ? 10 : 0),
                             ],
                           ],
@@ -233,15 +249,20 @@ class ListeningSurahTile extends StatelessWidget {
                   if (reciterPage) ...[
                     if (download != null) ...[
                       const SizedBox(width: 4),
-                      // 40px chip pulled 10px towards the glyph column.
-                      Transform.translate(
-                        offset: Offset(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? -10
-                              : 10,
-                          0,
+                      // `.st-dl{width:40px;margin-inline-end:-10px}`: the
+                      // chip takes 30px of the row and overlaps the glyph
+                      // column by 10.
+                      SizedBox(
+                        width: 30,
+                        height: 40,
+                        child: OverflowBox(
+                          minWidth: 40,
+                          maxWidth: 40,
+                          minHeight: 40,
+                          maxHeight: 40,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: download,
                         ),
-                        child: download,
                       ),
                     ],
                     const SizedBox(width: 4),
@@ -253,7 +274,8 @@ class ListeningSurahTile extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (selecting) ListeningCheckCircle(checked: picked),
+                  if (selecting)
+                    ListeningCheckCircle(checked: picked, intro: checkIntro),
                 ],
               ),
             ),
@@ -351,7 +373,8 @@ class FavouriteButton extends StatelessWidget {
     final fav = isFavouriteGroup(context.watch<FavoriteReciter>(), group);
     final icon = Icon(
       fav ? ListeningIcons.favourite : ListeningIcons.favouriteOutline,
-      size: 19,
+      // The Material heart is wider than the prototype's 19px one.
+      size: 14,
       color: fav ? c.accent : c.ink3,
     );
     return Semantics(
@@ -390,9 +413,16 @@ class FavouriteButton extends StatelessWidget {
                                     ),
                                   ],
                                 ),
-                                child: _HeartIcon(
-                                  ListeningIcons.favourite,
-                                  color: c.onAccent,
+                                // `inset 0 1px 0 rgba(255,255,255,.25)`.
+                                child: CustomPaint(
+                                  foregroundPainter: const InsetTopHighlight(
+                                    color: Color(0x40FFFFFF),
+                                    circle: true,
+                                  ),
+                                  child: _HeartIcon(
+                                    ListeningIcons.favourite,
+                                    color: c.onAccent,
+                                  ),
                                 ),
                               )
                               : GlassSurface(
@@ -410,9 +440,10 @@ class FavouriteButton extends StatelessWidget {
   }
 }
 
-/// The 20px heart of the favourite disc, where the prototype draws it:
-/// its path (`M12 20s-7-4.4-7-10…`) centres at y 13 of 24, so the heart sits
-/// 0.8px below the middle, which balances its heavier top.
+/// The heart of the favourite disc, as the prototype draws it: its 20px
+/// SVG heart (`M12 20s-7-4.4-7-10…`) is about 12px wide and centres at y 13
+/// of 24, 0.8px below the middle. The Material heart is wider and centred,
+/// so it is drawn at 15 and moved down 1px.
 class _HeartIcon extends StatelessWidget {
   const _HeartIcon(this.icon, {required this.color});
   final IconData icon;
@@ -421,8 +452,8 @@ class _HeartIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Transform.translate(
-      offset: const Offset(0, 0.8),
-      child: Icon(icon, size: 20, color: color),
+      offset: const Offset(0, 1),
+      child: Icon(icon, size: 15, color: color),
     ),
   );
 }
@@ -504,7 +535,8 @@ class ListeningReciterRow extends StatelessWidget {
                 // 1px border + 10px padding (`.rl-row`).
                 constraints: const BoxConstraints(minHeight: 70),
                 child: Padding(
-                  padding: const EdgeInsets.all(11),
+                  // `.rl-main{padding:10px 0;padding-inline-start:10px}`.
+                  padding: const EdgeInsetsDirectional.fromSTEB(11, 11, 0, 11),
                   child: Row(
                     children: [
                       _RingedPhoto(

@@ -24,10 +24,14 @@ class GlassSurface extends StatelessWidget {
     final c = ListeningColors.of(context);
     final circle = shape == BoxShape.circle;
     final radius = circle ? null : borderRadius;
+    // `backdrop-filter: blur(10px) saturate(130%)`.
     final glass = BackdropFilter(
-      filter: ImageFilter.blur(
-        sigmaX: ListeningTokens.glassBlur,
-        sigmaY: ListeningTokens.glassBlur,
+      filter: ImageFilter.compose(
+        outer: const ColorFilter.matrix(_saturate130),
+        inner: ImageFilter.blur(
+          sigmaX: ListeningTokens.glassBlur,
+          sigmaY: ListeningTokens.glassBlur,
+        ),
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -36,20 +40,14 @@ class GlassSurface extends StatelessWidget {
           borderRadius: radius,
           border: Border.all(color: c.glassEdge),
         ),
-        // `box-shadow: inset 0 1px 0 var(--gl-line)`: a 1px highlight
-        // along the top edge (clipped to the shape).
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            child,
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 1,
-              child: IgnorePointer(child: ColoredBox(color: c.glassLine)),
-            ),
-          ],
+        // `box-shadow: inset 0 1px 0 var(--gl-line)`.
+        child: CustomPaint(
+          foregroundPainter: InsetTopHighlight(
+            color: c.glassLine,
+            circle: circle,
+            borderRadius: borderRadius,
+          ),
+          child: child,
         ),
       ),
     );
@@ -65,6 +63,50 @@ class GlassSurface extends StatelessWidget {
               : ClipRRect(borderRadius: borderRadius, child: glass),
     );
   }
+}
+
+/// CSS `saturate(130%)` as a colour matrix.
+const List<double> _saturate130 = [
+  1.2362, -0.2146, -0.0217, 0, 0, //
+  -0.0638, 1.0854, -0.0217, 0, 0, //
+  -0.0638, -0.2146, 1.2783, 0, 0, //
+  0, 0, 0, 1, 0,
+];
+
+/// CSS `box-shadow: inset 0 1px 0 <color>`: the shape minus itself moved
+/// 1px down, a thin crescent along the whole upper edge.
+class InsetTopHighlight extends CustomPainter {
+  const InsetTopHighlight({
+    required this.color,
+    this.circle = false,
+    this.borderRadius = BorderRadius.zero,
+  });
+
+  final Color color;
+  final bool circle;
+  final BorderRadius borderRadius;
+
+  Path _shape(Rect rect) =>
+      circle
+          ? (Path()..addOval(rect))
+          : (Path()..addRRect(borderRadius.toRRect(rect)));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final edge = Path.combine(
+      PathOperation.difference,
+      _shape(rect),
+      _shape(rect.shift(const Offset(0, 1))),
+    );
+    canvas.drawPath(edge, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(InsetTopHighlight old) =>
+      old.color != color ||
+      old.circle != circle ||
+      old.borderRadius != borderRadius;
 }
 
 /// Round glass icon button: [size] visual inside a 44px tap area.
@@ -148,7 +190,6 @@ class GlassTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = ListeningColors.of(context).bg;
     final top = MediaQuery.paddingOf(context).top;
     return Stack(
       clipBehavior: Clip.none,
@@ -159,37 +200,7 @@ class GlassTopBar extends StatelessWidget {
           right: 0,
           top: 0,
           height: top + barHeight + 18,
-          child: IgnorePointer(
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback:
-                  (rect) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xFF000000), Color(0x00000000)],
-                    stops: [0.55, 1],
-                  ).createShader(rect),
-              child: ClipRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          bg.withValues(alpha: 0.88),
-                          bg.withValues(alpha: 0.60),
-                          bg.withValues(alpha: 0),
-                        ],
-                        stops: const [0, 0.55, 1],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          child: const ListeningTopFade(),
         ),
         Padding(
           // 12px to the 40px buttons' edges; they sit centred in 44px tap
@@ -285,7 +296,8 @@ class ListeningModeSwitch extends StatelessWidget {
                         BoxShadow(
                           color: c.accent,
                           offset: const Offset(0, 6),
-                          blurRadius: 14,
+                          // CSS blur 14.
+                          blurRadius: 11.26,
                           spreadRadius: -8,
                         ),
                       ]
@@ -328,6 +340,50 @@ class ListeningModeSwitch extends StatelessWidget {
                 null,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// `.fb-a .ptop::before`: the page colour fading out (88% → 60% → 0) with a
+/// 4px blur behind a top bar, so the background glow and pattern calm down
+/// under it. Fills its box; place it from the screen top to 18px below the
+/// bar.
+class ListeningTopFade extends StatelessWidget {
+  const ListeningTopFade({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = ListeningColors.of(context).bg;
+    return IgnorePointer(
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback:
+            (rect) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF000000), Color(0x00000000)],
+              stops: [0.55, 1],
+            ).createShader(rect),
+        child: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    bg.withValues(alpha: 0.88),
+                    bg.withValues(alpha: 0.60),
+                    bg.withValues(alpha: 0),
+                  ],
+                  stops: const [0, 0.55, 1],
+                ),
+              ),
+            ),
           ),
         ),
       ),
