@@ -484,6 +484,14 @@ class _ReciterLine extends StatelessWidget {
                 }
                 context.listening.download(context, reciter, surah);
               },
+              // As the surah rows: the ✕ in the ring cancels.
+              onCancel: () {
+                context.listening.cancelDownload(context, reciter, surah.id);
+                showListeningToast(
+                  context,
+                  context.ls.downloadCancelled(surah.name ?? surahTitle(surah)),
+                );
+              },
             ),
           ],
         ],
@@ -497,11 +505,13 @@ class _PlayerDownloadCircle extends StatelessWidget {
     required this.state,
     required this.progress,
     required this.onPressed,
+    required this.onCancel,
   });
 
   final SurahDownloadState state;
   final double progress;
   final VoidCallback onPressed;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -509,15 +519,12 @@ class _PlayerDownloadCircle extends StatelessWidget {
     final busy = state == SurahDownloadState.downloading;
     return Semantics(
       button: true,
-      enabled: !busy,
-      label:
-          busy
-              ? context.ls.downloadingPercent((progress * 100).round())
-              : context.ls.download,
+      label: busy ? context.ls.cancelDownload : context.ls.download,
+      value: busy ? '${(progress * 100).round()}%' : null,
       excludeSemantics: true,
       child: InkResponse(
         key: const Key('player_download'),
-        onTap: busy ? null : onPressed,
+        onTap: busy ? onCancel : onPressed,
         child: Container(
           width: 44,
           height: 44,
@@ -536,6 +543,11 @@ class _PlayerDownloadCircle extends StatelessWidget {
                           color: c.accent,
                           trackColor: c.tint22,
                           strokeWidth: 2.4,
+                        ),
+                        child: Icon(
+                          ListeningIcons.close,
+                          size: 8,
+                          color: c.accent,
                         ),
                       ),
                     )

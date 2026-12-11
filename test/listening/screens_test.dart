@@ -8,6 +8,8 @@ import 'package:mawaqit_quran_listening/mawaqit_quran_listening.dart';
 import 'package:mawaqit_quran_listening/src/ui/listening/common.dart'
     show ListeningCheckCircle, debugListeningToast;
 
+import 'package:mawaqit_quran_listening/src/ui/design/listening_icons.dart';
+
 import '_harness.dart';
 
 void main() {
@@ -367,6 +369,31 @@ void main() {
       await settle(tester);
       expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
       expect(find.byKey(const Key('missing_surahs_card')), findsNothing);
+    });
+
+    testWidgets('player download ring has a cross that cancels', (
+      tester,
+    ) async {
+      final toasts = <String>[];
+      debugListeningToast = toasts.add;
+      addTearDown(() => debugListeningToast = null);
+      env.audio
+        ..playingRecitor = fakeReciters().first
+        ..playingChapter = fakeSurahs()[35];
+      env.downloads.inProgressSurahs['1'] = {'36': 0.4};
+      await tester.pumpWidget(env.app(const ListeningFullPlayer()));
+      await settle(tester);
+      final button = find.byKey(const Key('player_download'));
+      expect(
+        find.descendant(
+          of: button,
+          matching: find.byIcon(ListeningIcons.close),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(button);
+      await tester.pump();
+      expect(toasts.single, contains('cancelled'));
     });
 
     testWidgets('heart toggles the favourite with a toast', (tester) async {
