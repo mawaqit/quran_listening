@@ -28,7 +28,14 @@ class MawaqitDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Buttons use the same size as the popup text, which the app sets in its
+    // theme's dialogTheme, so they grow with it (mawaqit/mobile-app#3401).
+    final buttonStyle = TextStyle(
+      fontSize: Theme.of(context).dialogTheme.contentTextStyle?.fontSize,
+      fontWeight: FontWeight.w600,
+    );
     return AlertDialog(
+      scrollable: true,
       icon: icon == null ? null : Icon(icon),
       title: Text(title),
       content: Text(content),
@@ -44,17 +51,17 @@ class MawaqitDialog extends StatelessWidget {
                 if (thirdButtonText != null)
                   TextButton(
                     onPressed: onThirdButtonPressed ?? () => Navigator.pop(context),
-                    child: Text(thirdButtonText!, style: const TextStyle(color: Colors.grey)),
+                    child: Text(thirdButtonText!, style: buttonStyle.copyWith(color: Colors.grey)),
                   ),
                 if (cancelText != null)
                   TextButton(
                     onPressed: onCancelPressed ?? () => Navigator.pop(context),
-                    child: Text(cancelText!, style: const TextStyle(color: Colors.grey)),
+                    child: Text(cancelText!, style: buttonStyle.copyWith(color: Colors.grey)),
                   ),
                 TextButton(
                   key: const Key('mawaqit_dialog_on_yes_pressed'),
                   onPressed: onOkPressed ?? () => Navigator.pop(context),
-                  child: Text(okText),
+                  child: Text(okText, style: buttonStyle),
                 ),
               ],
             ),
