@@ -135,11 +135,11 @@ void main() {
       );
       await tester.pumpWidget(env.app(const ListeningHome(), dark: true));
       await settle(tester);
-      final title = tester.widget<Text>(find.text('Recently played'));
+      final title = tester.widget<Text>(find.text('Suggested reciters'));
       expect(title.style?.color, const Color(0xFFEEEAF6));
     });
 
-    testWidgets('history shows Continue listening and Recently played', (
+    testWidgets('history shows Continue listening, no Recently played', (
       tester,
     ) async {
       await tester.runAsync(
@@ -157,7 +157,8 @@ void main() {
       expect(find.byKey(const Key('listening_continue_card')), findsOneWidget);
       expect(find.text('Continue listening'), findsOneWidget);
       expect(find.text('Ya-Sin'), findsOneWidget);
-      expect(find.text('Recently played'), findsOneWidget);
+      // The design has no Recently played shelf.
+      expect(find.text('Recently played'), findsNothing);
       await tester.scrollUntilVisible(
         find.text('Suggested reciters'),
         200,

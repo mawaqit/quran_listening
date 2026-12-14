@@ -21,6 +21,39 @@ import 'listening_playback.dart';
 import 'reciter_group.dart';
 import 'surah_reciter_index.dart';
 
+/// Well-known reciters (mp3quran main reciter ids), most famous first, for
+/// Suggested and Most popular. All have a photo on the MAWAQIT CDN (checked
+/// December 2026), so suggestions never show the placeholder.
+const List<int> kPopularMainReciterIds = [
+  123, // Mishary Alafasy
+  54, // Abdulrahman Al-Sudais
+  31, // Saud Al-Shuraim
+  102, // Maher Al Meaqli
+  51, // Abdulbasit Abdulsamad
+  112, // Mohammed Siddiq Al-Minshawi
+  118, // Mahmoud Khalil Al-Hussary
+  30, // Saad Al-Ghamdi
+  4, // Abu Bakr Al-Shatri
+  5, // Ahmad Al-Ajmy
+  92, // Yasser Al-Dosari
+  86, // Nasser Al-Qatami
+  81, // Fares Abbad
+  89, // Hani Ar-Rifai
+  76, // Ali Jaber
+  20, // Khalid Al-Jaleel
+  12, // Idrees Abkar
+  62, // Abdullah Al-Juhany
+  43, // Salah Al-Budair
+  111, // Mohammed Jibreel
+  205, // Ahmad Al-Huthaifi
+  253, // Islam Sobhi
+  106, // Mohammad Al-Tablaway
+  67, // Abdulmohsen Al-Qasim
+  178, // Ibrahim Al-Dosari
+  236, // Abdulrahman Al-Majed
+  24, // Khalifa Al-Tunaiji
+];
+
 /// State shared by every Listening screen, sheet and the mini player.
 ///
 /// One instance for the app ([instance]), so sheets and routes pushed above
@@ -46,9 +79,9 @@ class ListeningController extends ChangeNotifier {
   ListeningHistory? get history => _history;
   Future<void>? _opening;
 
-  /// Main reciter ids shown first in suggestions and reciter lists.
-  /// Empty until the app (or the API) gives a list.
-  List<int> _popularMainReciterIds = const [];
+  /// Main reciter ids shown first in suggestions and reciter lists:
+  /// [kPopularMainReciterIds] unless the app gives another list.
+  List<int> _popularMainReciterIds = kPopularMainReciterIds;
   List<int> get popularMainReciterIds => _popularMainReciterIds;
   set popularMainReciterIds(List<int> ids) {
     _popularMainReciterIds = List.unmodifiable(ids);

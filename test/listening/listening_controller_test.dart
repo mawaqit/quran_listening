@@ -95,4 +95,10 @@ void main() {
       [2, 1],
     );
   });
+
+  test('suggested leads with the well-known reciters by default', () {
+    final c = ListeningController();
+    final list = [recitation(7), recitation(54), recitation(123)];
+    expect(c.suggested(list).map((g) => g.mainReciterId), [123, 54, 7]);
+  });
 }

@@ -35,9 +35,12 @@ class ReciterPhoto extends StatelessWidget {
     final c = ListeningColors.of(context);
     final fallback = ColoredBox(
       color: Color.alphaBlend(c.tint22, c.raise2),
+      // The drawing spans 10%–89% of the image height. Enlarged 1.12× about
+      // a point just above the top, the shoulders meet the bottom edge and
+      // the cap keeps ~12% headroom (anchoring the bottom cut the cap off).
       child: Transform.scale(
-        scale: 1.2,
-        alignment: Alignment.bottomCenter,
+        scale: 1.12,
+        alignment: const Alignment(0, -1.11),
         child: Image.asset(
           Assets.recitersDefaultAvatar,
           package: 'mawaqit_quran_listening',

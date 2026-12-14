@@ -98,10 +98,6 @@ class _ListeningHomeState extends State<ListeningHome> {
       for (final g in groups)
         if (g.recitations.any((r) => favIds.contains('${r.id}'))) g,
     ];
-    final recent = [
-      for (final id in controller.recentMainReciterIds())
-        if (groupByMainId(groups, id) case final g?) g,
-    ];
 
     final children = <Widget>[];
     if (offline) children.add(const _OfflineStrip());
@@ -126,23 +122,16 @@ class _ListeningHomeState extends State<ListeningHome> {
             ..add(_ReciterShelf(groups: offlineGroups));
         }
       } else {
-        final shelf = favourites.isNotEmpty ? favourites : recent;
-        if (shelf.isNotEmpty) {
+        // The design has no Recently played shelf: favourites only.
+        if (favourites.isNotEmpty) {
           children
-            ..add(
-              ListeningSectionHeader(
-                title:
-                    favourites.isNotEmpty
-                        ? ls.yourFavourites
-                        : ls.recentlyPlayed,
-              ),
-            )
-            ..add(_ReciterShelf(groups: shelf));
+            ..add(ListeningSectionHeader(title: ls.yourFavourites))
+            ..add(_ReciterShelf(groups: favourites));
         }
         final suggested = controller.suggested(
           reciters,
           exceptMainReciterIds: {
-            for (final g in [...favourites, ...recent])
+            for (final g in favourites)
               if (g.mainReciterId != null) g.mainReciterId!,
           },
           limit: 4,
