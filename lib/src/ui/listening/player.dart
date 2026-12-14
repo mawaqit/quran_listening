@@ -1540,20 +1540,26 @@ class _MiniSkip extends StatelessWidget {
           enabled: enabled,
           label: next ? ls.nextSurah : ls.previousSurah,
           excludeSemantics: true,
-          child: Opacity(
-            opacity: enabled ? 1 : 0.3,
-            child: InkResponse(
-              key: Key(next ? 'mini_end_button' : 'mini_previous'),
-              radius: 20,
-              onTap: onTap,
-              child: SizedBox.square(
-                dimension: 40,
-                child: Transform.flip(
-                  flipX: rtl,
-                  child: Icon(
-                    next ? ListeningIcons.next : ListeningIcons.previous,
-                    size: 20,
-                    color: Colors.white,
+          // A dimmed button still takes the tap, so it doesn't fall through
+          // to the card and open the full player.
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: enabled ? null : () {},
+            child: Opacity(
+              opacity: enabled ? 1 : 0.3,
+              child: InkResponse(
+                key: Key(next ? 'mini_end_button' : 'mini_previous'),
+                radius: 20,
+                onTap: onTap,
+                child: SizedBox.square(
+                  dimension: 40,
+                  child: Transform.flip(
+                    flipX: rtl,
+                    child: Icon(
+                      next ? ListeningIcons.next : ListeningIcons.previous,
+                      size: 20,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
