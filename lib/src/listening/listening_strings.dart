@@ -118,6 +118,8 @@ const Map<String, String> kNewListeningStrings = {
   'listening_deleted_n': '{n} surahs deleted',
   'listening_deleted_n_one': '1 surah deleted',
   'listening_downloads_empty': 'Nothing downloaded yet',
+  'listening_home_downloads_empty':
+      'No surahs downloaded. Browse reciters to get started.',
   'listening_downloads_empty_sub':
       'Use Download in the player or on a reciter page. Downloaded surahs play offline.',
   'listening_browse_reciters': 'Browse reciters',
@@ -278,6 +280,7 @@ class ListeningStrings {
   String deleteBody(int n) => _n('listening_delete_body', n);
   String deletedN(int n) => _n('listening_deleted_n', n);
   String get downloadsEmpty => _f('listening_downloads_empty');
+  String get homeDownloadsEmpty => _f('listening_home_downloads_empty');
   String get downloadsEmptySub => _f('listening_downloads_empty_sub');
   String get browseReciters => _f('listening_browse_reciters');
   String get offlineTitle => _f('listening_offline_title');

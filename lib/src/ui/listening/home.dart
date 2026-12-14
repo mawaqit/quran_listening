@@ -769,8 +769,8 @@ class _DashedCirclePainter extends CustomPainter {
   bool shouldRepaint(_DashedCirclePainter old) => old.color != color;
 }
 
-/// The empty Downloaded surahs section: placeholder text under the header
-/// and a way to the reciters, with no card around it.
+/// The empty Downloaded surahs section: one quiet line and a Browse
+/// reciters link, centred, with no card around them.
 class _DownloadsEmptyCard extends StatelessWidget {
   const _DownloadsEmptyCard({required this.onBrowse});
   final VoidCallback onBrowse;
@@ -779,29 +779,21 @@ class _DownloadsEmptyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ls = context.ls;
     final c = ListeningColors.of(context);
+    final side = MediaQuery.sizeOf(context).width < 360 ? 24.0 : 56.0;
     return Padding(
       key: const Key('home_downloads_empty'),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      // Room under the header and wide side margins (less on narrow phones),
+      // so the line wraps to two balanced, centred lines instead of running
+      // edge to edge.
+      padding: EdgeInsets.fromLTRB(side, 12, side, 0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            ls.downloadsEmpty,
-            style: TextStyle(
-              fontSize: 15,
-              height: 1.3,
-              fontWeight: FontWeight.w600,
-              color: c.ink,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            ls.downloadsEmptySub,
+          _BalancedText(
+            ls.homeDownloadsEmpty,
             style: TextStyle(fontSize: 13, height: 1.4, color: c.ink2),
           ),
           const SizedBox(height: 2),
-          // A quiet text link, not a filled button: the padding gives a 40px
-          // target while the text lines up with the lines above.
+          // A quiet text link, not a filled button, with a 40px target.
           Semantics(
             button: true,
             child: InkWell(
@@ -813,12 +805,15 @@ class _DownloadsEmptyCard extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      ls.browseReciters,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: c.accent,
+                    Flexible(
+                      child: Text(
+                        ls.browseReciters,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: c.accent,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 2),
@@ -830,6 +825,56 @@ class _DownloadsEmptyCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Centred text whose lines come out about the same length (CSS
+/// `text-wrap: balance`): it takes the narrowest width that keeps the line
+/// count it would have at full width, so no word is left alone on the last
+/// line.
+class _BalancedText extends StatelessWidget {
+  const _BalancedText(this.text, {required this.style});
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: DefaultTextStyle.of(context).style.merge(style),
+          ),
+          textAlign: TextAlign.center,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        );
+        int lines(double w) {
+          painter.layout(maxWidth: w);
+          return painter.computeLineMetrics().length;
+        }
+
+        var hi = box.maxWidth;
+        final target = lines(hi);
+        if (target > 1) {
+          var lo = hi / 2;
+          while (hi - lo > 1) {
+            final mid = (lo + hi) / 2;
+            if (lines(mid) <= target) {
+              hi = mid;
+            } else {
+              lo = mid;
+            }
+          }
+        }
+        painter.dispose();
+        return SizedBox(
+          width: hi.ceilToDouble(),
+          child: Text(text, textAlign: TextAlign.center, style: style),
+        );
+      },
     );
   }
 }

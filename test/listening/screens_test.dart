@@ -67,7 +67,10 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(find.text('Nothing downloaded yet'), findsOneWidget);
+        expect(
+          find.text('No surahs downloaded. Browse reciters to get started.'),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('listening_home_downloads')), findsNothing);
         expect(find.byKey(const Key('listening_home_search')), findsOneWidget);
       },
