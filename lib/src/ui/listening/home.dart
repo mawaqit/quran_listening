@@ -769,8 +769,8 @@ class _DashedCirclePainter extends CustomPainter {
   bool shouldRepaint(_DashedCirclePainter old) => old.color != color;
 }
 
-/// The empty Downloaded surahs section: what downloading does, and a way
-/// to the reciters.
+/// The empty Downloaded surahs section: placeholder text under the header
+/// and a way to the reciters, with no card around it.
 class _DownloadsEmptyCard extends StatelessWidget {
   const _DownloadsEmptyCard({required this.onBrowse});
   final VoidCallback onBrowse;
@@ -780,70 +780,55 @@ class _DownloadsEmptyCard extends StatelessWidget {
     final ls = context.ls;
     final c = ListeningColors.of(context);
     return Padding(
+      key: const Key('home_downloads_empty'),
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        key: const Key('home_downloads_empty'),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        decoration: BoxDecoration(
-          color: c.raise,
-          borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
-          border: Border.all(color: c.hair),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: c.accent.withValues(alpha: 0.10),
-                  ),
-                  child: Icon(
-                    ListeningIcons.download,
-                    size: 18,
-                    color: c.accent,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ls.downloadsEmpty,
-                        style: TextStyle(
-                          fontSize: 15,
-                          height: 1.3,
-                          fontWeight: FontWeight.w600,
-                          color: c.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        ls.downloadsEmptySub,
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.4,
-                          color: c.ink2,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            ls.downloadsEmpty,
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.3,
+              fontWeight: FontWeight.w600,
+              color: c.ink,
             ),
-            const SizedBox(height: 14),
-            ListeningPillButton(
+          ),
+          const SizedBox(height: 4),
+          Text(
+            ls.downloadsEmptySub,
+            style: TextStyle(fontSize: 13, height: 1.4, color: c.ink2),
+          ),
+          const SizedBox(height: 2),
+          // A quiet text link, not a filled button: the padding gives a 40px
+          // target while the text lines up with the lines above.
+          Semantics(
+            button: true,
+            child: InkWell(
               key: const Key('home_downloads_browse'),
-              label: ls.browseReciters,
-              onPressed: onBrowse,
+              borderRadius: BorderRadius.circular(8),
+              onTap: onBrowse,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      ls.browseReciters,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: c.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(ListeningIcons.forward, size: 14, color: c.accent),
+                  ],
+                ),
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
