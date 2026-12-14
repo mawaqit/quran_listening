@@ -38,17 +38,74 @@ void main() {
 
   group('Listening home', () {
     testWidgets(
-      'no history: no card, suggested reciters, no Downloads button',
+      'first visit: Start listening card, empty favourites and downloads',
       (tester) async {
         await tester.pumpWidget(env.app(const ListeningHome()));
         await settle(tester);
-        expect(find.byKey(const Key('listening_continue_card')), findsNothing);
+        final card = find.byKey(const Key('listening_continue_card'));
+        expect(card, findsOneWidget);
+        expect(
+          find.descendant(of: card, matching: find.text('Start listening')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: card, matching: find.text('Al-Fatihah')),
+          findsOneWidget,
+        );
+        // The top suggested reciter.
+        expect(
+          find.descendant(of: card, matching: find.text('Mishary Alafasy')),
+          findsOneWidget,
+        );
+        expect(find.text('Continue listening'), findsNothing);
+        expect(find.text('Your favourites'), findsOneWidget);
+        expect(find.byKey(const Key('favourites_add')), findsOneWidget);
         expect(find.text('Suggested reciters'), findsOneWidget);
         expect(find.text('Recently played'), findsNothing);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('home_downloads_empty')),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Nothing downloaded yet'), findsOneWidget);
         expect(find.byKey(const Key('listening_home_downloads')), findsNothing);
         expect(find.byKey(const Key('listening_home_search')), findsOneWidget);
       },
     );
+
+    testWidgets('the favourites Add avatar opens the reciters list', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(const ListeningHome()));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('favourites_add')));
+      await settle(tester);
+      expect(find.byType(RecitersIndexScreen), findsOneWidget);
+    });
+
+    testWidgets('Browse reciters in empty downloads opens the reciters list', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(const ListeningHome()));
+      await settle(tester);
+      final browse = find.byKey(const Key('home_downloads_browse'));
+      await tester.scrollUntilVisible(
+        browse,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(browse);
+      await settle(tester);
+      expect(find.byType(RecitersIndexScreen), findsOneWidget);
+    });
+
+    testWidgets('a favourite replaces the Add avatar', (tester) async {
+      await tester.runAsync(() => env.favourites.addReciterToFavorite('3'));
+      await tester.pumpWidget(env.app(const ListeningHome()));
+      await settle(tester);
+      expect(find.byKey(const Key('favourites_add')), findsNothing);
+      expect(find.byKey(const Key('reciter_avatar_3')), findsOneWidget);
+    });
 
     testWidgets('the shell draws its overlay above the screens', (
       tester,

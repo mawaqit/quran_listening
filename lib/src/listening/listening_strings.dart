@@ -10,6 +10,8 @@ const Map<String, String> kNewListeningStrings = {
   'listening_downloads': 'Downloads',
   'listening_search_reciters': 'Search reciters',
   'listening_continue_listening': 'Continue listening',
+  'listening_start_listening': 'Start listening',
+  'listening_add_favourite': 'Add',
   'listening_now_playing': 'Now playing',
   'listening_open_player': 'Open player',
   'listening_resume': 'Resume',
@@ -172,6 +174,8 @@ class ListeningStrings {
   String get downloads => _f('listening_downloads');
   String get searchReciters => _f('listening_search_reciters');
   String get continueListening => _f('listening_continue_listening');
+  String get startListening => _f('listening_start_listening');
+  String get addFavourite => _f('listening_add_favourite');
   String get nowPlaying => _f('listening_now_playing');
   String get openPlayer => _f('listening_open_player');
   String get resume => _f('listening_resume');

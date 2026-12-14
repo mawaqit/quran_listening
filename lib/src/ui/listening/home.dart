@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:provider/provider.dart';
@@ -122,12 +124,12 @@ class _ListeningHomeState extends State<ListeningHome> {
             ..add(_ReciterShelf(groups: offlineGroups));
         }
       } else {
-        // The design has no Recently played shelf: favourites only.
-        if (favourites.isNotEmpty) {
-          children
-            ..add(ListeningSectionHeader(title: ls.yourFavourites))
-            ..add(_ReciterShelf(groups: favourites));
-        }
+        // The design has no Recently played shelf: favourites only. With
+        // none yet the shelf stays, holding an Add avatar that opens the
+        // reciters list, where the hearts are.
+        children
+          ..add(ListeningSectionHeader(title: ls.yourFavourites))
+          ..add(_ReciterShelf(groups: favourites, onAdd: _openIndex));
         final suggested = controller.suggested(
           reciters,
           exceptMainReciterIds: {
@@ -148,7 +150,11 @@ class _ListeningHomeState extends State<ListeningHome> {
         }
       }
 
-      if (!failed && !downloads.isEmpty) {
+      if (!failed && !offline && downloads.isEmpty) {
+        children
+          ..add(ListeningSectionHeader(title: ls.downloadedSurahs))
+          ..add(_DownloadsEmptyCard(onBrowse: _openIndex));
+      } else if (!failed && !downloads.isEmpty) {
         children
           ..add(
             ListeningSectionHeader(
@@ -261,11 +267,21 @@ class _OfflineStrip extends StatelessWidget {
 
 /// What the Continue card shows.
 class _ContinueItem {
-  _ContinueItem(this.reciter, this.surah, this.position, {required this.live});
+  _ContinueItem(
+    this.reciter,
+    this.surah,
+    this.position, {
+    required this.live,
+    this.starter = false,
+  });
   final Reciter reciter;
   final SurahModel surah;
   final Duration position;
   final bool live;
+
+  /// Nothing played yet: Al-Fatihah by the first suggested reciter, under
+  /// "Start listening".
+  final bool starter;
 }
 
 class _ContinueCard extends StatelessWidget {
@@ -291,8 +307,9 @@ class _ContinueCard extends StatelessWidget {
       );
     }
     final history = context.listening.history;
-    if (history == null || history.entries.isEmpty || surahs.isEmpty) {
-      return null;
+    if (surahs.isEmpty) return null;
+    if (history == null || history.entries.isEmpty) {
+      return _starter(context, reciters, surahs);
     }
     Reciter? reciterOf(ListeningHistoryEntry e) {
       for (final r in reciters) {
@@ -326,6 +343,28 @@ class _ContinueCard extends StatelessWidget {
     return _ContinueCard(item: pick.$2);
   }
 
+  /// First visit: Al-Fatihah by the top suggested reciter, online only.
+  static Widget? _starter(
+    BuildContext context,
+    List<Reciter> reciters,
+    List<SurahModel> surahs,
+  ) {
+    final controller = context.listening;
+    if (controller.connectivity.isOffline) return null;
+    final group = controller.suggested(reciters, limit: 1).firstOrNull;
+    final fatihah = surahById(surahs, 1);
+    if (group == null || fatihah == null) return null;
+    return _ContinueCard(
+      item: _ContinueItem(
+        group.primary,
+        fatihah,
+        Duration.zero,
+        live: false,
+        starter: true,
+      ),
+    );
+  }
+
   Future<void> _onTap(BuildContext context, bool playable) async {
     final ls = context.ls;
     if (!playable) {
@@ -354,7 +393,12 @@ class _ContinueCard extends StatelessWidget {
     final audio = context.watch<AudioPlayerProvider>();
     final playing = item.live && audio.isPlaying;
     final playable = canPlay(context, item.reciter, item.surah.id);
-    final label = playing ? ls.nowPlaying : ls.continueListening;
+    final label =
+        playing
+            ? ls.nowPlaying
+            : item.starter
+            ? ls.startListening
+            : ls.continueListening;
     final name = (item.surah.name ?? '').trim();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -364,7 +408,11 @@ class _ContinueCard extends StatelessWidget {
           button: true,
           enabled: playable,
           label:
-              '$label: $name, ${item.reciter.reciterName}. ${playing ? ls.openPlayer : ls.resume}',
+              '$label: $name, ${item.reciter.reciterName}. ${playing
+                  ? ls.openPlayer
+                  : item.starter
+                  ? ls.play
+                  : ls.resume}',
           excludeSemantics: true,
           child: _FolioCard(
             key: const Key('listening_continue_card'),
@@ -610,9 +658,12 @@ class _FolioDisc extends StatelessWidget {
 
 /// Horizontal row of reciter avatars.
 class _ReciterShelf extends StatelessWidget {
-  const _ReciterShelf({required this.groups});
+  const _ReciterShelf({required this.groups, this.onAdd});
 
   final List<ReciterGroup> groups;
+
+  /// When set and [groups] is empty, the shelf shows one Add avatar.
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -622,9 +673,10 @@ class _ReciterShelf extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-        itemCount: groups.length,
+        itemCount: groups.isEmpty && onAdd != null ? 1 : groups.length,
         separatorBuilder: (_, __) => const SizedBox(width: 14),
         itemBuilder: (context, i) {
+          if (groups.isEmpty) return _AddFavouriteAvatar(onTap: onAdd!);
           // The prototype's home avatars (`rav`) are a photo and a name:
           // no playing highlight and no favourite badge.
           final g = groups[i];
@@ -633,6 +685,165 @@ class _ReciterShelf extends StatelessWidget {
             onTap: () => openReciter(context, g),
           );
         },
+      ),
+    );
+  }
+}
+
+/// The empty Your favourites shelf: a dashed + circle the size of a reciter
+/// avatar, named "Add", that opens the reciters list.
+class _AddFavouriteAvatar extends StatelessWidget {
+  const _AddFavouriteAvatar({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ls = context.ls;
+    final c = ListeningColors.of(context);
+    return SizedBox(
+      width: 68,
+      child: Semantics(
+        button: true,
+        label: '${ls.addFavourite}, ${ls.yourFavourites}',
+        excludeSemantics: true,
+        child: InkWell(
+          key: const Key('favourites_add'),
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Column(
+            children: [
+              SizedBox.square(
+                dimension: 60,
+                child: CustomPaint(
+                  painter: _DashedCirclePainter(color: c.accent),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: c.accent.withValues(alpha: 0.08),
+                    ),
+                    child: Icon(ListeningIcons.plus, size: 22, color: c.accent),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                ls.addFavourite,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.3,
+                  fontWeight: FontWeight.w500,
+                  color: c.ink2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedCirclePainter extends CustomPainter {
+  _DashedCirclePainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint =
+        Paint()
+          ..color = color.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5;
+    final r = size.shortestSide / 2 - 0.75;
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: r);
+    const dashes = 22;
+    const sweep = 2 * math.pi / dashes;
+    for (var i = 0; i < dashes; i++) {
+      canvas.drawArc(rect, i * sweep, sweep * 0.55, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedCirclePainter old) => old.color != color;
+}
+
+/// The empty Downloaded surahs section: what downloading does, and a way
+/// to the reciters.
+class _DownloadsEmptyCard extends StatelessWidget {
+  const _DownloadsEmptyCard({required this.onBrowse});
+  final VoidCallback onBrowse;
+
+  @override
+  Widget build(BuildContext context) {
+    final ls = context.ls;
+    final c = ListeningColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        key: const Key('home_downloads_empty'),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        decoration: BoxDecoration(
+          color: c.raise,
+          borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
+          border: Border.all(color: c.hair),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.accent.withValues(alpha: 0.10),
+                  ),
+                  child: Icon(
+                    ListeningIcons.download,
+                    size: 18,
+                    color: c.accent,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ls.downloadsEmpty,
+                        style: TextStyle(
+                          fontSize: 15,
+                          height: 1.3,
+                          fontWeight: FontWeight.w600,
+                          color: c.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        ls.downloadsEmptySub,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: c.ink2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            ListeningPillButton(
+              key: const Key('home_downloads_browse'),
+              label: ls.browseReciters,
+              onPressed: onBrowse,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -14,6 +14,7 @@ abstract final class ListeningIcons {
   static const IconData download = IconData(0xe82a, fontFamily: _family);
   static const IconData downloaded = IconData(0xe82c, fontFamily: _family);
   static const IconData close = IconData(0xe821, fontFamily: _family);
+  static const IconData plus = IconData(0xe85c, fontFamily: _family);
   static const IconData check = IconData(0xe81b, fontFamily: _family);
   static const IconData search = IconData(0xe866, fontFamily: _family);
   static const IconData repeat = IconData(0xe862, fontFamily: _family);
