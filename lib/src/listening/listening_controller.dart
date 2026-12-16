@@ -13,6 +13,8 @@ import '../models/reciter.dart';
 import '../models/surah_model.dart';
 import '../providers/audio_provider.dart';
 import '../providers/download_controller.dart';
+import '../providers/recitation_controller.dart';
+import '../providers/reciters_controller.dart';
 import '../utils/listening_utils/surah_availability.dart';
 import 'connectivity_state.dart';
 import 'downloads_index.dart';
@@ -62,11 +64,20 @@ const List<int> kPopularMainReciterIds = [
 /// the package's own pages provide it themselves when it isn't registered.
 class ListeningController extends ChangeNotifier {
   ListeningController({ListeningConnectivity? connectivity})
-    : connectivity = connectivity ?? ListeningConnectivity();
+    : connectivity = connectivity ?? ListeningConnectivity() {
+    // The screens read the offline state through the controller.
+    this.connectivity.addListener(notifyListeners);
+  }
 
   static final ListeningController instance = ListeningController();
 
   final ListeningConnectivity connectivity;
+
+  /// The Listening screens open above the home (a reciter, Downloads...),
+  /// bottom first. The Listening shell is thrown away when the user leaves
+  /// the tab or switches to Reading; it reopens these when it comes back, so
+  /// the user lands where they left.
+  final List<WidgetBuilder> openScreens = [];
 
   /// 0..1 progress of the playing surah. Only the progress rings listen to
   /// it, so position ticks never rebuild whole screens.
@@ -369,6 +380,7 @@ class ListeningController extends ChangeNotifier {
       s.cancel();
     }
     _history?.removeListener(notifyListeners);
+    connectivity.removeListener(notifyListeners);
     progress.dispose();
     position.dispose();
     super.dispose();
@@ -388,6 +400,13 @@ extension ListeningControllerContext on BuildContext {
 }
 
 /// Puts the shared controller in the tree and attaches it to the player.
+///
+/// While it is on screen it also keeps the Listening data fresh:
+/// - it follows the network (and checks again on resume); back online, it
+///   reloads what failed (reciters, surah names);
+/// - when the app language changes, it reloads the reciter and surah names
+///   in the new language (the app's language settings already do, this
+///   covers the other ways).
 class ListeningScope extends StatefulWidget {
   const ListeningScope({super.key, required this.child});
   final Widget child;
@@ -396,14 +415,73 @@ class ListeningScope extends StatefulWidget {
   State<ListeningScope> createState() => _ListeningScopeState();
 }
 
-class _ListeningScopeState extends State<ListeningScope> {
+class _ListeningScopeState extends State<ListeningScope>
+    with WidgetsBindingObserver {
   late final ListeningController controller = context.listening;
+  bool _wasOffline = false;
+  String? _language;
 
   @override
   void initState() {
     super.initState();
     controller.ensureReady();
     controller.attach(context.read<AudioPlayerProvider>());
+    WidgetsBinding.instance.addObserver(this);
+    _wasOffline = controller.connectivity.isOffline;
+    controller.connectivity
+      ..addListener(_connectivityChanged)
+      ..watch();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final language = RecitorsProvider.languageFor(
+      Localizations.localeOf(context).languageCode,
+    );
+    if (language == _language) return;
+    _language = language;
+    // Not during build: loading notifies the screens.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final reciters = context.read<RecitorsProvider>();
+      // Never loaded yet: the home does the first load.
+      if (reciters.language != null && reciters.language != _language) {
+        reciters.getReciters(context, language: _language);
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) controller.connectivity.refresh();
+  }
+
+  void _connectivityChanged() {
+    final offline = controller.connectivity.isOffline;
+    if (_wasOffline && !offline && mounted) _reload();
+    _wasOffline = offline;
+  }
+
+  /// Back online: loads again what couldn't load offline.
+  void _reload() {
+    final reciters = context.read<RecitorsProvider>();
+    if (reciters.reciters.isEmpty ||
+        reciters.isError ||
+        (reciters.language != null && reciters.language != _language)) {
+      reciters.getReciters(context, language: _language);
+    }
+    final recitations = context.read<RecitationsManager>();
+    if (recitations.surahs.isEmpty) recitations.initializeSurahs();
+  }
+
+  @override
+  void dispose() {
+    controller.connectivity
+      ..removeListener(_connectivityChanged)
+      ..unwatch();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override

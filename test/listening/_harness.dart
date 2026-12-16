@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -70,6 +71,9 @@ class ListeningTestEnv {
   late FakeFavourites favourites;
   bool online = true;
 
+  /// The device's network changes, as connectivity_plus would send them.
+  final network = StreamController<Object?>.broadcast();
+
   Future<void> setUp({
     List<Reciter>? reciterList,
     List<String> favouriteIds = const [],
@@ -82,7 +86,10 @@ class ListeningTestEnv {
     history = ListeningHistory(await Hive.openBox('hist$tag'));
     controller =
         ListeningController(
-            connectivity: ListeningConnectivity(check: () async => online),
+            connectivity: ListeningConnectivity(
+              check: () async => online,
+              networkChanges: network.stream,
+            ),
           )
           ..historyForTesting = history
           ..prefsBox = await Hive.openBox('prefs$tag');

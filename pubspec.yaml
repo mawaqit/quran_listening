@@ -38,6 +38,7 @@ dependencies:
   # Utilities
   super_converter: ^1.1.0
   collection: ^1.18.0
+  connectivity_plus: ^5.0.2
 
   # Internationalization
   mawaqit_mobile_i18n:

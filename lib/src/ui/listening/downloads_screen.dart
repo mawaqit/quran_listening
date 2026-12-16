@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../listening/downloads_index.dart';
 import '../../listening/listening_controller.dart';
+import '../../listening/listening_playback.dart' show ListeningTrack;
 import '../../listening/listening_strings.dart';
 import '../../listening/surah_facts.dart';
 import '../../models/reciter.dart';
@@ -129,6 +130,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     // Select all works on what the search shows.
     final everything =
         shown.isNotEmpty && shown.every((r) => selected.contains(r.key));
+    // Playing from here plays on through this list, never other surahs.
+    final queue = [for (final r in shown) ListeningTrack(r.reciter, r.surah)];
 
     final bar =
         _selecting
@@ -230,8 +233,14 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             onTap:
                 _selecting
                     ? toggle
-                    : () => playOrOpen(context, row.reciter, row.surah),
-            onPlayPause: () => togglePlay(context, row.reciter, row.surah),
+                    : () => playOrOpen(
+                      context,
+                      row.reciter,
+                      row.surah,
+                      queue: queue,
+                    ),
+            onPlayPause:
+                () => togglePlay(context, row.reciter, row.surah, queue: queue),
             onLongPress: _selecting ? null : () => _setSelecting({row.key}),
           );
         },
@@ -248,14 +257,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         extendBody: true,
         body: Stack(
           children: [
-            // `.ptop::before` behind the screen bar (status bar + 56 + 18).
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: MediaQuery.paddingOf(context).top + 56 + 18,
-              child: const ListeningTopFade(),
-            ),
             SafeArea(
               bottom: false,
               child: Column(

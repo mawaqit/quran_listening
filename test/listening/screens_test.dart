@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mawaqit_quran_listening/mawaqit_quran_listening.dart';
 
@@ -9,7 +10,10 @@ import 'package:mawaqit_quran_listening/src/ui/listening/common.dart'
     show ListeningCheckCircle, debugListeningToast;
 
 import 'package:mawaqit_quran_listening/src/ui/design/listening_icons.dart';
+import 'package:mawaqit_quran_listening/src/ui/listening/sheets.dart'
+    show showChangeReciterSheet;
 
+import '_fixtures.dart';
 import '_harness.dart';
 
 void main() {
@@ -167,6 +171,118 @@ void main() {
       expect(find.byKey(const Key('mini_end_button')), findsOneWidget);
     });
 
+    testWidgets('See all opens Downloads even with one download', (
+      tester,
+    ) async {
+      await tester.runAsync(() => saveDownload(1, 1));
+      await tester.pumpWidget(
+        env.app(const ListeningShell(home: ListeningHome())),
+      );
+      await settle(tester);
+      // The last one: Suggested reciters has one too.
+      final seeAll = find.text('See all').last;
+      await tester.ensureVisible(seeAll);
+      await settle(tester);
+      await tester.tap(seeAll);
+      await settle(tester);
+      expect(find.byType(DownloadsScreen), findsOneWidget);
+      expect(find.byKey(const Key('downloads_select')), findsOneWidget);
+    });
+
+    testWidgets('coming back to the tab reopens the screen the user left', (
+      tester,
+    ) async {
+      for (var i = 1; i <= 5; i++) {
+        await tester.runAsync(() => saveDownload(1, i));
+      }
+      final shown = ValueNotifier(true);
+      await tester.pumpWidget(
+        env.app(
+          ValueListenableBuilder<bool>(
+            valueListenable: shown,
+            // Leaving the tab throws the Listening page away, like the app's
+            // PageView does.
+            builder:
+                (_, on, __) =>
+                    on ? const QuranListeningPage() : const SizedBox.shrink(),
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('Downloaded surahs'), findsOneWidget);
+      await tester.ensureVisible(find.text('See all').last);
+      await settle(tester);
+      await tester.tap(find.text('See all').last);
+      await settle(tester);
+      expect(find.byType(DownloadsScreen), findsOneWidget);
+
+      shown.value = false;
+      await settle(tester);
+      expect(find.byType(DownloadsScreen), findsNothing);
+      shown.value = true;
+      await settle(tester);
+      expect(find.byType(DownloadsScreen), findsOneWidget);
+
+      // Back from Downloads, then away and back: the home again.
+      await tester.tap(find.byKey(const Key('listening_screen_back')));
+      await settle(tester);
+      shown.value = false;
+      await settle(tester);
+      shown.value = true;
+      await settle(tester);
+      expect(find.byType(DownloadsScreen), findsNothing);
+      expect(find.text('Suggested reciters'), findsOneWidget);
+    });
+
+    testWidgets('suggested names wrap between words, at one size', (
+      tester,
+    ) async {
+      // The test font is one em per letter: at this width a tile's name
+      // fits 14 letters at 12px.
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      env.reciters.reciters = [
+        recitation(1, main: 1, name: 'Abdulrahmanxxxxx Alsudaes'),
+        recitation(2, main: 2, name: 'Saud Al-Shuraim'),
+        recitation(3, main: 3, name: 'Maher Al Meaqli'),
+        recitation(4, main: 4, name: 'Mishary Alafasi'),
+      ];
+      env.controller.popularMainReciterIds = [1, 2, 3, 4];
+      await tester.pumpWidget(env.app(const ListeningHome()));
+      await settle(tester);
+
+      final names = [
+        for (final id in [1, 2, 3, 4])
+          tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.byKey(Key('suggested_$id')),
+              matching: find.byType(RichText),
+            ),
+          ),
+      ];
+      // One size for all, smaller than 12 so the 16-letter word fits.
+      final sizes = {for (final p in names) p.text.style?.fontSize};
+      expect(sizes, hasLength(1));
+      expect(sizes.single, lessThan(12));
+
+      for (final p in names) {
+        final text = p.text.toPlainText();
+        var at = 0;
+        for (final word in text.split(' ')) {
+          final boxes = p.getBoxesForSelection(
+            TextSelection(baseOffset: at, extentOffset: at + word.length),
+          );
+          expect(
+            boxes.map((b) => b.top).toSet(),
+            hasLength(1),
+            reason: '"$word" of "$text" is split over two lines',
+          );
+          at += word.length + 1;
+        }
+      }
+    });
+
     testWidgets('the mode switch hands Reading back to the host', (
       tester,
     ) async {
@@ -259,6 +375,53 @@ void main() {
     ReciterGroup group(int id) => env.controller
         .groups(env.reciters.reciters)
         .firstWhere((g) => g.primary.id == id);
+
+    testWidgets('Download all keeps its label whole next to the chip', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // Two recitations of one reciter: the recitation chip shows.
+      env.reciters.reciters = [
+        recitation(10, main: 1, name: 'Maher Al Meaqli'),
+        recitation(11, main: 1, name: 'Maher Al Meaqli', surahs: [1, 2]),
+      ];
+      await tester.runAsync(() => saveDownload(10, 1));
+      // The test font is a square per letter: smaller text so the pill's
+      // label, "1/114" and icon fit in 60% of the row (not in half of it).
+      await tester.pumpWidget(
+        env.app(
+          Builder(
+            builder:
+                (context) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: const TextScaler.linear(0.6)),
+                  child: ReciterPage(group: group(10)),
+                ),
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.byKey(const Key('reciter_recitation_chip')), findsOneWidget);
+      final pill = find.byKey(const Key('reciter_download_all'));
+      expect(
+        find.descendant(of: pill, matching: find.text('1/114')),
+        findsOneWidget,
+      );
+      final label = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.descendant(of: pill, matching: find.text('Download all')),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(
+        label.size.width,
+        greaterThanOrEqualTo(label.getMaxIntrinsicWidth(double.infinity) - 0.5),
+        reason: '"Download all" is cut',
+      );
+    });
 
     testWidgets('partial reciter lists its surahs and the missing card', (
       tester,
@@ -358,6 +521,40 @@ void main() {
       expect(find.byKey(const Key('missing_surah_36')), findsNothing);
     });
 
+    testWidgets('change-reciter sheet: header counts the matches', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        env.app(
+          Builder(
+            builder:
+                (context) => TextButton(
+                  onPressed:
+                      () => showChangeReciterSheet(
+                        context,
+                        env.recitations.surahs.first,
+                        env.reciters.reciters[1],
+                      ),
+                  child: const Text('open'),
+                ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await settle(tester);
+      expect(find.text('2 reciters'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'Sudays');
+      await settle(tester);
+      expect(find.text('1 reciters'), findsOneWidget);
+      expect(find.textContaining('Sudais'), findsOneWidget);
+      expect(find.textContaining('Alafasy'), findsNothing);
+
+      await tester.enterText(find.byType(TextField).last, '');
+      await settle(tester);
+      expect(find.text('2 reciters'), findsOneWidget);
+    });
+
     testWidgets('scrolling swaps the full header for the compact bar', (
       tester,
     ) async {
@@ -387,6 +584,36 @@ void main() {
       await settle(tester);
       expect(find.byKey(const Key('reciter_compact_header')), findsNothing);
       expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
+    });
+
+    testWidgets('the header follows the drag, then settles open or closed', (
+      tester,
+    ) async {
+      await tester.pumpWidget(env.app(ReciterPage(group: group(1))));
+      await settle(tester);
+      final list = find.byType(CustomScrollView);
+      double offset() =>
+          tester.widget<CustomScrollView>(list).controller!.offset;
+
+      // Held a little way up: in between, the full header still showing.
+      final gesture = await tester.startGesture(tester.getCenter(list));
+      await gesture.moveBy(const Offset(0, -30));
+      await gesture.moveBy(const Offset(0, -10));
+      await tester.pump();
+      expect(offset(), greaterThan(0));
+      expect(find.byKey(const Key('reciter_download_all')), findsOneWidget);
+
+      // Let go before half way: back open.
+      await gesture.up();
+      await settle(tester);
+      expect(offset(), 0);
+      expect(find.byKey(const Key('reciter_compact_header')), findsNothing);
+
+      // Most of the way: settles collapsed, the full header gone.
+      await tester.drag(list, const Offset(0, -150));
+      await settle(tester);
+      expect(find.byKey(const Key('reciter_compact_header')), findsOneWidget);
+      expect(find.byKey(const Key('reciter_download_all')), findsNothing);
     });
 
     testWidgets('tapping the compact bar expands it and scrolls up', (
@@ -455,6 +682,32 @@ void main() {
       await tester.tap(button);
       await tester.pump();
       expect(toasts.single, contains('cancelled'));
+    });
+
+    testWidgets('RTL player: times follow the seek bar, handle points down', (
+      tester,
+    ) async {
+      env.audio
+        ..playingRecitor = fakeReciters().first
+        ..playingChapter = fakeSurahs()[35];
+      await tester.pumpWidget(
+        env.app(const ListeningFullPlayer(), locale: const Locale('ar')),
+      );
+      await settle(tester);
+      // In RTL the slider fills from the right, so elapsed is on the right.
+      final elapsed = tester.getCenter(find.text('0:00'));
+      final remaining = tester.getCenter(find.text('−0:00'));
+      expect(elapsed.dx, greaterThan(remaining.dx));
+      // The bar tilted down to the right stays on the left: a "v".
+      final bars = find.descendant(
+        of: find.byKey(const Key('player_minimise')),
+        matching: find.byType(Container),
+      );
+      expect(bars, findsNWidgets(2));
+      expect(
+        tester.getCenter(bars.at(0)).dx,
+        lessThan(tester.getCenter(bars.at(1)).dx),
+      );
     });
 
     testWidgets('heart toggles the favourite with a toast', (tester) async {

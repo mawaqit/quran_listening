@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 
 import '../../listening/listening_controller.dart';
@@ -40,9 +42,12 @@ class ReciterPage extends StatefulWidget {
 class _ReciterPageState extends State<ReciterPage> {
   final _scroll = ScrollController();
   final _query = TextEditingController();
-  bool _compact = false;
-  Timer? _switching;
   late Reciter _recitation;
+
+  /// Natural heights of the two headers, measured off screen. The header
+  /// collapses from the first to the second as the list scrolls.
+  double _expandedHeight = 0;
+  double _compactHeight = 0;
 
   /// The playing surah's row, to bring it into view on opening.
   final _currentRow = GlobalKey();
@@ -72,62 +77,44 @@ class _ReciterPageState extends State<ReciterPage> {
 
   @override
   void dispose() {
-    _switching?.cancel();
     _scroll.dispose();
     _query.dispose();
     super.dispose();
   }
 
-  /// Compact past 56px, expanded again below 4px, never mid-animation
-  /// (prototype `onRScroll`). Only the user's own scrolling counts: the
-  /// header changing size moves the list too, and that must not switch it
-  /// back.
-  bool _onScroll(ScrollUpdateNotification n) {
-    if (n.depth != 0) return false;
-    final delta = n.scrollDelta ?? 0;
-    if (delta > 0) _settleHeader(n.metrics.pixels, down: true);
-    if (delta < 0) _settleHeader(n.metrics.pixels, down: false);
+  /// Scroll it takes to collapse the header.
+  double get _collapseRange =>
+      (_expandedHeight - _compactHeight).clamp(0.0, double.infinity);
+
+  /// Let go half way: settle fully open or fully collapsed.
+  bool _onScrollEnd(ScrollEndNotification n) {
+    if (n.depth != 0 || !_scroll.hasClients) return false;
+    final position = _scroll.position;
+    final offset = position.pixels;
+    final range = _collapseRange;
+    if (offset <= 0 || offset >= range) return false;
+    // A short list that can't scroll the header away: leave it.
+    if (offset >= position.maxScrollExtent - 0.5) return false;
+    final target =
+        offset < range / 2 ? 0.0 : range.clamp(0.0, position.maxScrollExtent);
+    Future.microtask(() {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    });
     return false;
   }
 
-  void _settleHeader(double offset, {required bool down}) {
-    if (_switching?.isActive ?? false) return;
-    if (!_compact && down && offset > 56) {
-      _setCompact(true);
-    } else if (_compact && !down && offset < 4) {
-      _setCompact(false);
-    }
-  }
-
-  void _setCompact(bool compact) {
-    setState(() => _compact = compact);
-    // No switching back mid-animation. When it ends, catch up with where
-    // the list is now: a fling can reach the top during the lock, and no
-    // later scroll event would bring the full header back.
-    _switching?.cancel();
-    _switching = Timer(_headerSwitch, () {
-      if (!mounted || !_scroll.hasClients) return;
-      final offset = _scroll.offset;
-      if (_compact && offset < 4) _setCompact(false);
-      if (!_compact && offset > 56) _setCompact(true);
-    });
-  }
-
-  /// Tapping the compact bar: full header now, list back to the top.
-  /// Locked until the scroll ends so it doesn't collapse on the way.
-  Future<void> _expandToTop() async {
-    _switching?.cancel();
-    setState(() => _compact = false);
-    final lock = _switching = Timer(const Duration(days: 1), () {});
-    await _scroll.animateTo(
-      0,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOut,
-    );
-    if (identical(_switching, lock)) lock.cancel();
-  }
-
-  static const _headerSwitch = Duration(milliseconds: 240);
+  /// Tapping the compact bar: the list back to the top, which opens the
+  /// header with it.
+  Future<void> _expandToTop() => _scroll.animateTo(
+    0,
+    duration: const Duration(milliseconds: 300),
+    curve: Curves.easeOutCubic,
+  );
 
   /// Once, when the list first shows: scroll to the surah playing (or
   /// paused) for this recitation. Rows further down aren't built yet, so it
@@ -233,12 +220,44 @@ class _ReciterPageState extends State<ReciterPage> {
       onCancelBulk:
           () => _cancelBulk(bulk?.downloadedCount ?? 0, bulk?.totalSurahs ?? 0),
     );
+    final expanded = _ExpandedHeader(
+      group: widget.group,
+      recitation: _recitation,
+      actions: actions,
+    );
+    final compact = _CompactHeader(
+      key: const Key('reciter_compact_header'),
+      group: widget.group,
+      recitation: _recitation,
+      actions: actions,
+      onTap: _expandToTop,
+    );
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Stack(
         children: [
           // No backdrop of its own: the app's glow and calligraphy show
           // through, as on the home (`app-bg` + `app-pat`).
+          // The two headers, laid out off screen to learn their heights.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: Offstage(
+              child: Column(
+                children: [
+                  _MeasureHeight(
+                    onHeight: (h) => setState(() => _expandedHeight = h),
+                    child: expanded,
+                  ),
+                  _MeasureHeight(
+                    onHeight: (h) => setState(() => _compactHeight = h),
+                    child: compact,
+                  ),
+                ],
+              ),
+            ),
+          ),
           SafeArea(
             bottom: false,
             child: Column(
@@ -263,119 +282,58 @@ class _ReciterPageState extends State<ReciterPage> {
                     ],
                   ),
                 ),
-                // One header slot above the list (`.rp-head`): the new
-                // header rises from 6px with a 2% scale and fades in
-                // (`setRpCompact`, 240ms). The prototype swaps the height at
-                // once; here it glides, by request, with the old header
-                // fading out.
-                ClipRect(
-                  child: AnimatedSize(
-                    duration: _headerSwitch,
-                    curve: const Cubic(.16, 1, .3, 1),
-                    alignment: Alignment.topCenter,
-                    child: AnimatedSwitcher(
-                      duration: _headerSwitch,
-                      switchInCurve: const Cubic(.16, 1, .3, 1),
-                      switchOutCurve: Curves.easeIn,
-                      layoutBuilder:
-                          (current, previous) => Stack(
-                            alignment: Alignment.topCenter,
-                            children: [
-                              // The outgoing header must not size the slot.
-                              for (final p in previous)
-                                Positioned(top: 0, left: 0, right: 0, child: p),
-                              if (current != null) current,
-                            ],
-                          ),
-                      transitionBuilder: (child, a) {
-                        final compact =
-                            child.key == const ValueKey('compact_slot');
-                        return FadeTransition(
-                          opacity: a,
-                          child: AnimatedBuilder(
-                            animation: a,
-                            child: child,
-                            builder:
-                                (context, child) => Transform.translate(
-                                  offset: Offset(
-                                    0,
-                                    (1 - a.value) * (compact ? -6 : 6),
-                                  ),
-                                  child: Transform.scale(
-                                    scale:
-                                        1 -
-                                        (1 - a.value) *
-                                            (compact ? 0.02 : -0.02),
-                                    child: child,
-                                  ),
-                                ),
-                          ),
-                        );
-                      },
-                      child:
-                          _compact
-                              ? KeyedSubtree(
-                                key: const ValueKey('compact_slot'),
-                                child: _CompactHeader(
-                                  key: const Key('reciter_compact_header'),
-                                  group: widget.group,
-                                  recitation: _recitation,
-                                  actions: actions,
-                                  onTap: _expandToTop,
-                                ),
-                              )
-                              : KeyedSubtree(
-                                key: const ValueKey('expanded_slot'),
-                                child: _ExpandedHeader(
-                                  group: widget.group,
-                                  recitation: _recitation,
-                                  actions: actions,
-                                ),
-                              ),
-                    ),
-                  ),
-                ),
-                // `.rp-pin{padding:12px 16px}`: outside the list, so rows
-                // never show around it.
-                ListeningSearchBar(
-                  key: const Key('reciter_surah_search'),
-                  controller: _query,
-                  hint: context.ls.searchSurah,
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
                 Expanded(
-                  // `.rp:has(.rp-head.compact) #rScroll{mask-image:…
-                  // transparent 0,#000 18px}`: only under the compact bar.
-                  child: ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback:
-                        (rect) => LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(_compact ? 0x00000000 : 0xFF000000),
-                            const Color(0xFF000000),
-                          ],
-                          stops: [0, 18 / rect.height],
-                        ).createShader(rect),
-                    child: NotificationListener<ScrollUpdateNotification>(
-                      onNotification: _onScroll,
-                      child: CustomScrollView(
-                        controller: _scroll,
-                        slivers: [
-                          ..._list(context, surahs, recorded),
-                          SliverToBoxAdapter(
-                            child: SizedBox(
-                              height:
-                                  120 + MediaQuery.paddingOf(context).bottom,
+                  child: NotificationListener<ScrollEndNotification>(
+                    onNotification: _onScrollEnd,
+                    child: CustomScrollView(
+                      controller: _scroll,
+                      slivers: [
+                        // The header follows the scroll: the full one moves
+                        // up and fades while the compact bar fades in, so it
+                        // opens and closes with the finger.
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: _CollapsingHeader(
+                            expandedHeight: _expandedHeight,
+                            compactHeight: _compactHeight,
+                            expanded: expanded,
+                            compact: compact,
+                          ),
+                        ),
+                        // `.rp-pin{padding:12px 16px}`: stays under the
+                        // header.
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: _PinnedBox(
+                            height: _searchHeight,
+                            child: ListeningSearchBar(
+                              key: const Key('reciter_surah_search'),
+                              controller: _query,
+                              hint: context.ls.searchSurah,
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              onChanged: (_) => setState(() {}),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        // Rows never show behind the pinned header.
+                        _ClipUnderPinned(
+                          sliver: SliverMainAxisGroup(
+                            slivers: [
+                              ..._list(context, surahs, recorded),
+                              SliverToBoxAdapter(
+                                child: SizedBox(
+                                  height:
+                                      120 +
+                                      MediaQuery.paddingOf(context).bottom,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -386,6 +344,9 @@ class _ReciterPageState extends State<ReciterPage> {
       ),
     );
   }
+
+  /// Search bar: 44 plus 12 above and below.
+  static const _searchHeight = 68.0;
 
   List<Widget> _list(
     BuildContext context,
@@ -592,8 +553,9 @@ class _ExpandedHeader extends StatelessWidget {
 }
 
 /// The recitation chip and Download all (or the bulk progress). Two pills
-/// share a row up to 360 wide (`flex:1`, padding 14); one alone sizes to
-/// its content with padding 20 (`.rp-acts>:only-child`).
+/// share a row up to 360 wide (padding 14): Download all at its content
+/// width, the chip in the rest; the bulk progress half and half (`flex:1`).
+/// One alone sizes to its content with padding 20 (`.rp-acts>:only-child`).
 class _ActionsRow extends StatelessWidget {
   const _ActionsRow({
     required this.group,
@@ -673,6 +635,28 @@ class _ActionsRow extends StatelessWidget {
       return SizedBox(
         width: 360,
         child: Row(children: [Expanded(child: pills.single)]),
+      );
+    }
+    if (!actions.bulkRunning) {
+      // Download all takes the width its label, count ("4/114") and icon
+      // need, up to 60% of the row; the recitation chip, which shortens its
+      // label with "…", gets the rest. Half each cut "Download all" once a
+      // count showed.
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: LayoutBuilder(
+          builder:
+              (context, box) => Row(
+                children: [
+                  Expanded(child: pills[0]),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                    child: pills[1],
+                  ),
+                ],
+              ),
+        ),
       );
     }
     return ConstrainedBox(
@@ -1187,5 +1171,191 @@ class MissingSurahsCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+// ------------------------------------------------------ collapsing header
+
+/// The reciter header, pinned: the full header ([expanded]) at rest, the
+/// compact bar ([compact]) once scrolled by the difference of their heights.
+/// In between it follows the scroll: the full header moves up with the list
+/// and fades out over the first half, the compact bar fades in over the
+/// second.
+class _CollapsingHeader extends SliverPersistentHeaderDelegate {
+  _CollapsingHeader({
+    required this.expandedHeight,
+    required this.compactHeight,
+    required this.expanded,
+    required this.compact,
+  });
+
+  final double expandedHeight;
+  final double compactHeight;
+  final Widget expanded;
+  final Widget compact;
+
+  @override
+  double get maxExtent => math.max(expandedHeight, minExtent);
+
+  @override
+  double get minExtent => compactHeight;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final range = maxExtent - minExtent;
+    // Not measured yet: the full header, as it opens.
+    final t = range <= 0 ? 0.0 : (shrinkOffset / range).clamp(0.0, 1.0);
+    // One after the other, never both half drawn over each other.
+    final full = (1 - t * 2).clamp(0.0, 1.0);
+    final bar = (t * 2 - 1).clamp(0.0, 1.0);
+    return ClipRect(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (full > 0)
+            Positioned(
+              top: -shrinkOffset.clamp(0.0, range),
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                ignoring: full < 0.5,
+                child: Opacity(opacity: full, child: expanded),
+              ),
+            ),
+          if (bar > 0)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                ignoring: bar < 0.5,
+                child: Opacity(
+                  opacity: bar,
+                  child: Transform.translate(
+                    offset: Offset(0, (1 - bar) * -6),
+                    child: compact,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(_CollapsingHeader old) => true;
+}
+
+/// A pinned box of a fixed height.
+class _PinnedBox extends SliverPersistentHeaderDelegate {
+  _PinnedBox({required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      child;
+
+  @override
+  bool shouldRebuild(_PinnedBox old) => true;
+}
+
+/// Reports its child's height after layout, when it changes.
+class _MeasureHeight extends SingleChildRenderObjectWidget {
+  const _MeasureHeight({required this.onHeight, super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasureHeight(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMeasureHeight renderObject,
+  ) => renderObject.onHeight = onHeight;
+}
+
+class _RenderMeasureHeight extends RenderProxyBox {
+  _RenderMeasureHeight(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height == _reported) return;
+    _reported = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(height));
+  }
+}
+
+/// Clips its sliver below the pinned headers over it, so rows scrolling up
+/// disappear under the header instead of showing around it.
+class _ClipUnderPinned extends SingleChildRenderObjectWidget {
+  const _ClipUnderPinned({required Widget sliver}) : super(child: sliver);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderClipUnderPinned();
+}
+
+class _RenderClipUnderPinned extends RenderProxySliver {
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final overlap = constraints.overlap;
+    if (overlap <= 0 || !geometry!.visible) {
+      _clip.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Rect.fromLTRB(
+        0,
+        overlap,
+        constraints.crossAxisExtent,
+        math.max(overlap, geometry!.paintExtent),
+      ),
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  bool hitTest(
+    SliverHitTestResult result, {
+    required double mainAxisPosition,
+    required double crossAxisPosition,
+  }) =>
+      mainAxisPosition >= constraints.overlap &&
+      super.hitTest(
+        result,
+        mainAxisPosition: mainAxisPosition,
+        crossAxisPosition: crossAxisPosition,
+      );
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
   }
 }

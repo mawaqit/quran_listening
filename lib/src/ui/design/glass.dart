@@ -174,15 +174,22 @@ class GlassTopBar extends StatelessWidget {
     this.leading,
     this.title,
     this.trailing = const [],
+    this.scrolledUnder = false,
   });
 
-  /// Padding 8 + 40px buttons + 10.
-  static const double barHeight = 58;
+  /// Whether content has scrolled under the bar. Only then does the bar
+  /// fade and blur what is under it; at rest the app's background shows.
+  final bool scrolledUnder;
 
-  /// Where content starts under the bar (status bar + 62, as in the
-  /// prototype).
+  /// Laid out like the app's Reading top bar, so switching mode moves
+  /// nothing: a 48px row (the app's mode switch) at the top of the safe
+  /// area, 40px buttons 16px from the edges, then 14.
+  static const double rowHeight = 48;
+  static const double barHeight = rowHeight + 14;
+
+  /// Where content starts under the bar.
   static double heightOf(BuildContext context) =>
-      MediaQuery.paddingOf(context).top + 62;
+      MediaQuery.paddingOf(context).top + barHeight;
 
   final Widget? leading;
   final Widget? title;
@@ -200,14 +207,19 @@ class GlassTopBar extends StatelessWidget {
           right: 0,
           top: 0,
           height: top + barHeight + 18,
-          child: const ListeningTopFade(),
+          child: AnimatedOpacity(
+            key: const Key('glass_top_bar_fade'),
+            opacity: scrolledUnder ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: const ListeningTopFade(),
+          ),
         ),
         Padding(
-          // 12px to the 40px buttons' edges; they sit centred in 44px tap
-          // areas, hence 10.
-          padding: EdgeInsets.fromLTRB(10, top + 8, 10, 10),
+          // 16px to the 40px buttons' edges; they sit centred in 44px tap
+          // areas, hence 14.
+          padding: EdgeInsets.fromLTRB(14, top, 14, 14),
           child: SizedBox(
-            height: ListeningTokens.glassButton,
+            height: rowHeight,
             child: Row(
               children: [
                 Expanded(

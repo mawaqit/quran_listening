@@ -28,6 +28,32 @@ class ListeningShell extends StatefulWidget {
 
 class _ListeningShellState extends State<ListeningShell> {
   final _key = GlobalKey<NavigatorState>();
+  late final ListeningController _controller = context.listening;
+  late final _recorder = _OpenScreensRecorder(_saveOpenScreens);
+
+  /// False while the shell is leaving the tree, so its navigator throwing its
+  /// routes away doesn't wipe the screens to reopen.
+  bool _recording = true;
+
+  void _saveOpenScreens(List<ListeningPageRoute> routes) {
+    if (!_recording) return;
+    // The first one is the home.
+    _controller.openScreens
+      ..clear()
+      ..addAll(routes.skip(1).map((r) => r.builder));
+  }
+
+  @override
+  void deactivate() {
+    _recording = false;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _recording = true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,8 +64,15 @@ class _ListeningShellState extends State<ListeningShell> {
           children: [
             Navigator(
               key: _key,
+              observers: [_recorder],
+              // Back where the user was: the home, then the screens that
+              // were open when the shell was last thrown away.
               onGenerateInitialRoutes:
-                  (_, __) => [ListeningPageRoute(builder: (_) => widget.home)],
+                  (_, __) => [
+                    ListeningPageRoute(builder: (_) => widget.home),
+                    for (final builder in [..._controller.openScreens])
+                      ListeningPageRoute(builder: builder),
+                  ],
             ),
             // Above every screen of the shell, like the prototype's mini
             // player.
@@ -48,6 +81,47 @@ class _ListeningShellState extends State<ListeningShell> {
         ),
       ),
     );
+  }
+}
+
+/// Follows the shell navigator's stack and reports its Listening screens
+/// (sheets and dialogs aren't kept) after every change.
+class _OpenScreensRecorder extends NavigatorObserver {
+  _OpenScreensRecorder(this.onChanged);
+
+  final void Function(List<ListeningPageRoute> routes) onChanged;
+  final _routes = <Route<dynamic>>[];
+
+  void _changed() =>
+      onChanged(_routes.whereType<ListeningPageRoute>().toList());
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.add(route);
+    _changed();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _changed();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _changed();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
+    if (newRoute != null) {
+      i < 0 ? _routes.add(newRoute) : _routes[i] = newRoute;
+    } else if (i >= 0) {
+      _routes.removeAt(i);
+    }
+    _changed();
   }
 }
 

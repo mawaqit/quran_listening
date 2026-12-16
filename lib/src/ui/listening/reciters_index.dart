@@ -12,7 +12,6 @@ import '../design/listening_empty_state.dart';
 import '../design/listening_icons.dart';
 import '../design/listening_tokens.dart';
 import 'actions.dart';
-import '../design/glass.dart';
 import 'common.dart';
 import 'tiles.dart';
 
@@ -88,13 +87,7 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
     final q = _query.text.trim();
 
     final base = _sorted(groups, favIds, controller);
-    var shown = base.where((g) => reciterNameMatches(g.name, q)).toList();
-    if (shown.isEmpty && q.isNotEmpty) {
-      shown =
-          base
-              .where((g) => reciterNameMatches(g.name, q, loose: true))
-              .toList();
-    }
+    final shown = searchReciters(base, q, (g) => [g.name]);
     final recent =
         _filter == ReciterFilter.all && q.isEmpty
             ? [
@@ -273,14 +266,6 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
       backgroundColor: Colors.transparent,
       body: Stack(
         children: [
-          // `.ptop::before` behind the screen bar (status bar + 56 + 18).
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: MediaQuery.paddingOf(context).top + 56 + 18,
-            child: const ListeningTopFade(),
-          ),
           SafeArea(
             bottom: false,
             child: Column(
@@ -290,7 +275,7 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
                   key: const Key('reciters_search'),
                   controller: _query,
                   autofocus: widget.focusSearch,
-                  hint: ls.reciterSearchHint,
+                  hint: ls.searchReciters,
                   semanticLabel: ls.reciterSearchLabel,
                   onChanged: (_) => setState(() {}),
                 ),

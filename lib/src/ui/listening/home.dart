@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../listening/downloads_index.dart';
 import '../../listening/listening_controller.dart';
 import '../../listening/listening_history.dart';
+import '../../listening/listening_playback.dart' show ListeningTrack;
 import '../../listening/listening_strings.dart';
 import '../../listening/reciter_group.dart';
 import '../../models/reciter.dart';
@@ -46,6 +47,17 @@ class ListeningHome extends StatefulWidget {
 }
 
 class _ListeningHomeState extends State<ListeningHome> {
+  /// Whether the list has scrolled under the top bar.
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+      final scrolled = n.metrics.pixels > 0;
+      if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+    }
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -159,7 +171,8 @@ class _ListeningHomeState extends State<ListeningHome> {
           ..add(
             ListeningSectionHeader(
               title: ls.downloadedSurahs,
-              onSeeAll: downloads.count > 4 ? _openDownloads : null,
+              // Always: Downloads is also where downloads are deleted.
+              onSeeAll: _openDownloads,
             ),
           )
           ..add(
@@ -183,15 +196,18 @@ class _ListeningHomeState extends State<ListeningHome> {
               await context.read<RecitorsProvider>().getReciters(context);
             }
           },
-          child: ListView(
-            key: const Key('listening_home_list'),
-            // Foot spacer: 86px over the navbar, 168px while the mini
-            // player shows.
-            padding: EdgeInsets.only(
-              top: top,
-              bottom: widget.bottomInset + (miniShown ? 90 : 8),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: ListView(
+              key: const Key('listening_home_list'),
+              // Foot spacer: 86px over the navbar, 168px while the mini
+              // player shows.
+              padding: EdgeInsets.only(
+                top: top,
+                bottom: widget.bottomInset + (miniShown ? 90 : 8),
+              ),
+              children: children,
             ),
-            children: children,
           ),
         ),
         Positioned(
@@ -199,6 +215,7 @@ class _ListeningHomeState extends State<ListeningHome> {
           left: 0,
           right: 0,
           child: GlassTopBar(
+            scrolledUnder: _scrolled,
             title:
                 widget.modeSwitch ??
                 Semantics(
@@ -887,27 +904,94 @@ class _SuggestedGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < 4; i++) ...[
-            if (i > 0) const SizedBox(width: 10),
-            Expanded(
-              child:
-                  i < groups.length
-                      ? _SuggestedCard(group: groups[i])
-                      : const SizedBox.shrink(),
-            ),
-          ],
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Every tile's name at one size: the largest that fits each word
+          // on a line, so a long word ("Abdulrahman") isn't cut in two.
+          final tile = (box.maxWidth - 3 * 10) / 4;
+          final fontSize = _suggestedNameSize(context, [
+            for (final g in groups.take(4)) g.name,
+          ], tile - 2 * _kSuggestedNameInset);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < 4; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                  child:
+                      i < groups.length
+                          ? _SuggestedCard(group: groups[i], nameSize: fontSize)
+                          : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
 }
 
+const _kSuggestedNameInset = 8.0;
+
+TextStyle _suggestedNameStyle(double fontSize) => TextStyle(
+  fontSize: fontSize,
+  height: 1.2,
+  fontWeight: FontWeight.w700,
+  color: Colors.white,
+  shadows: const [
+    Shadow(
+      color: Color(0x59000000),
+      offset: Offset(0, 1),
+      // CSS blur 2.
+      blurRadius: 0.87,
+    ),
+  ],
+);
+
+/// A suggested reciter's name as shown: a line may break between words but
+/// not after the hyphen of "Al-Shuraim" (a word joiner holds it).
+String _suggestedNameText(String name) => name.replaceAll('-', '-\u2060');
+
+/// 12px, or less (down to 10px) when a word of one of [names] is wider than
+/// [width] at 12px.
+double _suggestedNameSize(
+  BuildContext context,
+  List<String> names,
+  double width,
+) {
+  if (width <= 0) return 12;
+  final painter = TextPainter(
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  );
+  var widest = 0.0;
+  for (final name in names) {
+    for (final word in _suggestedNameText(name).split(RegExp(r'\s+'))) {
+      if (word.isEmpty) continue;
+      painter
+        ..text = TextSpan(
+          text: word,
+          style: DefaultTextStyle.of(
+            context,
+          ).style.merge(_suggestedNameStyle(12)),
+        )
+        ..layout();
+      if (painter.width > widest) widest = painter.width;
+    }
+  }
+  painter.dispose();
+  if (widest <= width) return 12;
+  // Text width grows with the font size; floor to half pixels.
+  final size = (12 * width / widest * 2).floorToDouble() / 2;
+  return size.clamp(10, 12).toDouble();
+}
+
 class _SuggestedCard extends StatelessWidget {
-  const _SuggestedCard({required this.group});
+  const _SuggestedCard({required this.group, this.nameSize = 12});
   final ReciterGroup group;
+  final double nameSize;
 
   @override
   Widget build(BuildContext context) {
@@ -950,27 +1034,14 @@ class _SuggestedCard extends StatelessWidget {
                           ),
                         ),
                         Positioned(
-                          left: 8,
-                          right: 8,
-                          bottom: 8,
+                          left: _kSuggestedNameInset,
+                          right: _kSuggestedNameInset,
+                          bottom: _kSuggestedNameInset,
                           child: Text(
-                            group.name,
+                            _suggestedNameText(group.name),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              height: 1.2,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              shadows: [
-                                Shadow(
-                                  color: Color(0x59000000),
-                                  offset: Offset(0, 1),
-                                  // CSS blur 2.
-                                  blurRadius: 0.87,
-                                ),
-                              ],
-                            ),
+                            style: _suggestedNameStyle(nameSize),
                           ),
                         ),
                       ],
@@ -998,13 +1069,9 @@ class _DownloadedGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final audio = context.watch<AudioPlayerProvider>();
-    final items = <(Reciter, SurahModel)>[];
-    for (final d in downloads.surahs.reversed) {
-      final r = reciters.where((r) => r.id == d.reciterId).firstOrNull;
-      final s = surahById(surahs, d.surahId);
-      if (r != null && s != null) items.add((r, s));
-      if (items.length == 4) break;
-    }
+    // Playing a card plays on through all the downloads, like Downloads.
+    final queue = downloadedTracks(downloads, reciters, surahs);
+    final items = [for (final t in queue.take(4)) (t.reciter, t.surah)];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Wrap(
@@ -1022,6 +1089,7 @@ class _DownloadedGrid extends StatelessWidget {
                     reciter: r,
                     surah: s,
                     current: current,
+                    queue: queue,
                   ),
                 );
               },
@@ -1037,11 +1105,13 @@ class _DownloadedCard extends StatelessWidget {
     required this.reciter,
     required this.surah,
     required this.current,
+    required this.queue,
   });
 
   final Reciter reciter;
   final SurahModel surah;
   final bool current;
+  final List<ListeningTrack> queue;
 
   @override
   Widget build(BuildContext context) {
@@ -1058,25 +1128,28 @@ class _DownloadedCard extends StatelessWidget {
         child: InkWell(
           key: Key('downloaded_card_${reciter.id}_${surah.id}'),
           borderRadius: BorderRadius.circular(14),
-          onTap: () => playOrOpen(context, reciter, surah),
+          onTap: () => playOrOpen(context, reciter, surah, queue: queue),
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Row(
               children: [
+                // Every name at the same 26px: the tile is 40px tall and at
+                // least 40px wide, and grows to fit long names (Al-Ikhlas,
+                // An-Nas) instead of letting them spill out. The calligraphy
+                // stays while playing: no equaliser here.
                 Container(
-                  width: 40,
                   height: 40,
+                  constraints: const BoxConstraints(minWidth: 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: c.raise2,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  // The calligraphy stays while playing: no equaliser here.
-                  child: Center(
-                    child: SurahGlyph(
-                      surahId: surah.id,
-                      size: 26,
-                      color: c.accent,
-                    ),
+                  child: SurahGlyph(
+                    surahId: surah.id,
+                    size: 26,
+                    color: c.accent,
                   ),
                 ),
                 const SizedBox(width: 10),

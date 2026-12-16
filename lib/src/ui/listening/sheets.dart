@@ -226,20 +226,16 @@ class _MissingSheetState extends State<_MissingSheet> {
       ).compareTo(reciterSortKey(b.reciterName));
     });
     final q = _reciterQuery.text;
-    final shown =
-        others.where((r) => reciterNameMatches(r.reciterName, q)).toList();
-    final list =
-        shown.isNotEmpty || q.isEmpty
-            ? shown
-            : others
-                .where((r) => reciterNameMatches(r.reciterName, q, loose: true))
-                .toList();
+    final list = searchReciters(others, q, (r) => [r.reciterName]);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         ListeningSheetHeader(
           title: surahTitle(surah),
-          sub: Text(ls.recitersCount(others.length)),
+          // While searching, the matches, like the Reciters list.
+          sub: Text(
+            ls.recitersCount(q.trim().isEmpty ? others.length : list.length),
+          ),
           onBack:
               widget.backToList || widget.initialSurah == null
                   ? () => setState(() {

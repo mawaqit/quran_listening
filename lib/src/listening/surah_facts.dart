@@ -60,40 +60,133 @@ bool surahMatches(SurahModel surah, String query) {
   ].any((n) => n != null && foldForSearch(n).contains(f));
 }
 
-const _articles = ['al', 'el', 'ash', 'as', 'ad', 'an', 'ar', 'at', 'az'];
+/// A reciter name or query, as the prototype's `norm()` reads it: words in
+/// lower case without accents, Arabic diacritics or punctuation, a Latin
+/// article written apart ("Al-", "As ", "El-"...) dropped, and the alef forms
+/// written as a plain alef, and "Abdel", "Abdal", "Abd al-" as "Abdul".
+List<String> _searchWords(String text) {
+  final words = <String>[];
+  final parts = text
+      .replaceAll(RegExp('[آأإ]'), 'ا')
+      .split(RegExp(r"[\s\-_'’`.,]+"));
+  for (final part in parts) {
+    var w = foldForSearch(part);
+    if (w.isEmpty) continue;
+    if (_articles.contains(w)) {
+      // "Abd Al-Basit" reads "Abdul Basit".
+      if (words.isNotEmpty && words.last == 'abd') words.last = 'abdul';
+      continue;
+    }
+    // Abdel / Abdal / Abdul, and Abdessamad / Abdurrahman (the "l" sounds
+    // as the next letter), are one name spelt many ways.
+    words.add(
+      w
+          .replaceFirst(RegExp('^abd[aeiou]l'), 'abdul')
+          .replaceFirstMapped(
+            RegExp(r'^abd[aeiou]([tdszrn])\1'),
+            (m) => 'abdul${m[1]}',
+          ),
+    );
+  }
+  return words;
+}
 
-String _withoutArticles(String name) => name
-    .toLowerCase()
-    .split(RegExp(r'[\s\-]+'))
-    .map((w) {
-      for (final a in _articles) {
-        if (w.length > a.length + 2 && w.startsWith(a)) {
-          // "alafasy" -> "afasy"; keeps short words like "ali" whole.
-          return w.substring(a.length);
-        }
-        if (w == a) return '';
-      }
-      return w;
-    })
-    .join(' ');
+const _articles = {'al', 'el', 'ash', 'as', 'ad', 'an', 'ar'};
 
-String _skeleton(String folded) => folded
-    .replaceAll(RegExp('[aeiouy]'), '')
+/// The prototype's spelling skeleton: e/i/y count as one letter, o/u as
+/// another, and doubled letters as one. "Alafasy", "Alafasi" and
+/// "Al-Afassi" all read "alafasi".
+String _skeleton(String s) => s
+    .replaceAll(RegExp('[eyi]+'), 'i')
+    .replaceAll(RegExp('[ou]+'), 'u')
     .replaceAllMapped(RegExp(r'(.)\1+'), (m) => m[1]!);
 
-/// Reciter search: case, accents, Arabic diacritics, "al-" prefixes and
-/// punctuation are ignored; when nothing matches that way, a consonant
-/// skeleton match lets "Afasi" find "Alafasy".
-bool reciterNameMatches(String name, String query, {bool loose = false}) {
-  final q = foldForSearch(_withoutArticles(query));
-  if (q.isEmpty) return true;
-  final n = foldForSearch(_withoutArticles(name));
-  if (n.contains(q) || foldForSearch(name).contains(foldForSearch(query))) {
-    return true;
+/// The words with an attached "Al"/"El" dropped ("Alafasi" -> "afasi"), so
+/// "Al Afasy" and "Alafasy" meet "Al-Afasi" and "Alafasi"; null if none.
+List<String>? _withoutAttachedArticles(List<String> words) {
+  bool attached(String w) =>
+      w.length > 4 && (w.startsWith('al') || w.startsWith('el'));
+  if (!words.any(attached)) return null;
+  return [for (final w in words) attached(w) ? w.substring(2) : w];
+}
+
+/// How well a name matches: 0 when the query is whole words of it, 1 when
+/// it starts a word (and may run on over the next ones), 2 when it is inside
+/// one word, null when it isn't there.
+int? _matchRank(List<String> words, String q, String Function(String) form) {
+  final joined = form(words.join());
+  final starts = <int>[];
+  final ends = <int>[];
+  for (var i = 0; i < words.length; i++) {
+    starts.add(form(words.take(i).join()).length);
+    ends.add(form(words.take(i + 1).join()).length);
   }
-  if (!loose) return false;
-  final sq = _skeleton(q);
-  return sq.length >= 2 && _skeleton(n).contains(sq);
+  // Inside one word: a match that starts mid-word may not run on into the
+  // next ("Yousef Shoaey" doesn't contain "fs").
+  bool insideOneWord(int at) {
+    for (var w = 0; w < words.length; w++) {
+      if (starts[w] < at && at + q.length <= ends[w]) return true;
+    }
+    return false;
+  }
+
+  int? best;
+  for (var i = joined.indexOf(q); i >= 0; i = joined.indexOf(q, i + 1)) {
+    final int rank;
+    if (starts.contains(i)) {
+      rank = ends.contains(i + q.length) ? 0 : 1;
+    } else if (insideOneWord(i)) {
+      rank = 2;
+    } else {
+      continue;
+    }
+    if (best == null || rank < best) best = rank;
+    if (best == 0) break;
+  }
+  return best;
+}
+
+/// Reciter search, as in the prototype: case, accents, Arabic diacritics,
+/// punctuation and "Al-" are ignored. When no name contains the query,
+/// names with the same spelling skeleton match instead, so "Alafasy" finds
+/// "Alafasi". Whole-word matches come first, then word starts, then matches
+/// inside a word; ties keep the order of [items]. An empty query returns
+/// [items] as they are.
+List<T> searchReciters<T>(
+  List<T> items,
+  String query,
+  Iterable<String> Function(T item) namesOf,
+) {
+  final qWords = _searchWords(query);
+  final q = qWords.join();
+  if (q.isEmpty) return items;
+  final qBare = _withoutAttachedArticles(qWords)?.join() ?? q;
+
+  List<T> ranked(String Function(String) form) {
+    final fq = form(q);
+    final fqBare = form(qBare);
+    final hits = <(int, int, T)>[];
+    for (var i = 0; i < items.length; i++) {
+      int? rank;
+      void keep(int? r) {
+        if (r != null && (rank == null || r < rank!)) rank = r;
+      }
+
+      for (final name in namesOf(items[i])) {
+        final words = _searchWords(name);
+        keep(_matchRank(words, fq, form));
+        // Both sides without an attached "Al": "Alafasy" meets "Al-Afasi".
+        final bare = _withoutAttachedArticles(words) ?? words;
+        keep(_matchRank(bare, fqBare, form));
+      }
+      if (rank case final r?) hits.add((r, i, items[i]));
+    }
+    hits.sort((a, b) => a.$1 != b.$1 ? a.$1 - b.$1 : a.$2 - b.$2);
+    return [for (final h in hits) h.$3];
+  }
+
+  final exact = ranked((s) => s);
+  return exact.isNotEmpty ? exact : ranked(_skeleton);
 }
 
 /// Sort key for A–Z lists: the name without a leading "Al-" or "El-".

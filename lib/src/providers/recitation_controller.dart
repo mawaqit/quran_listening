@@ -32,6 +32,13 @@ class RecitationsManager extends ChangeNotifier {
   final Set<int> _loadingReciterIds =
       {}; // Track reciters currently being loaded
 
+  /// Shows [named] (e.g. after the app language changed).
+  void useSurahs(List<SurahModel> named) {
+    surahs = named;
+    _surahsFailed = false;
+    notifyListeners();
+  }
+
   Future<void> initializeSurahs() async {
     if (surahs.isEmpty) {
       try {
@@ -157,8 +164,11 @@ class RecitationsManager extends ChangeNotifier {
         localizedName = arabicSurah?.name ?? sourceSurah.name;
       } else if (baseLanguage == 'fr') {
         localizedName = frenchSurah?.name ?? sourceSurah.name;
-      } else {
+      } else if (baseLanguage == 'en') {
         localizedName = englishSurah?.name ?? sourceSurah.name;
+      } else {
+        // Another language (Turkish, German...): the base list's own name.
+        localizedName = sourceSurah.name;
       }
 
       return sourceSurah.copyWith(

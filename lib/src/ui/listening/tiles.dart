@@ -373,8 +373,9 @@ class FavouriteButton extends StatelessWidget {
     final fav = isFavouriteGroup(context.watch<FavoriteReciter>(), group);
     final icon = Icon(
       fav ? ListeningIcons.favourite : ListeningIcons.favouriteOutline,
-      // The Material heart is wider than the prototype's 19px one.
-      size: 14,
+      // A list action at the app's size (the old rows' heart was 17px; the
+      // Material glyph leaves a margin, so 22 draws about 19px wide).
+      size: 22,
       color: fav ? c.accent : c.ink3,
     );
     return Semantics(
@@ -389,49 +390,22 @@ class FavouriteButton extends StatelessWidget {
         child: SizedBox.square(
           dimension: 44,
           child: Center(
-            // Top bar: the back button's glass; favourited, an accent disc
-            // with a white heart (`.fb-a .ptop .ib.on>span`).
+            // Top bar: the same glass disc as the back button, with the
+            // heart in the accent colour, filled once favourited.
             child:
                 !disc
                     ? icon
                     : SizedBox.square(
-                      dimension: 34,
-                      child:
+                      dimension: ListeningTokens.headerIcon,
+                      child: GlassSurface(
+                        shape: BoxShape.circle,
+                        child: _HeartIcon(
                           fav
-                              ? DecoratedBox(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: c.accent,
-                                  boxShadow: [
-                                    // CSS `0 8px 18px -10px`: blur 18 is
-                                    // sigma 9, Flutter's 14.7.
-                                    BoxShadow(
-                                      color: c.accent,
-                                      offset: const Offset(0, 8),
-                                      blurRadius: 14.7,
-                                      spreadRadius: -10,
-                                    ),
-                                  ],
-                                ),
-                                // `inset 0 1px 0 rgba(255,255,255,.25)`.
-                                child: CustomPaint(
-                                  foregroundPainter: const InsetTopHighlight(
-                                    color: Color(0x40FFFFFF),
-                                    circle: true,
-                                  ),
-                                  child: _HeartIcon(
-                                    ListeningIcons.favourite,
-                                    color: c.onAccent,
-                                  ),
-                                ),
-                              )
-                              : GlassSurface(
-                                shape: BoxShape.circle,
-                                child: _HeartIcon(
-                                  ListeningIcons.favouriteOutline,
-                                  color: c.glassInk,
-                                ),
-                              ),
+                              ? ListeningIcons.favourite
+                              : ListeningIcons.favouriteOutline,
+                          color: c.accent,
+                        ),
+                      ),
                     ),
           ),
         ),
@@ -440,10 +414,8 @@ class FavouriteButton extends StatelessWidget {
   }
 }
 
-/// The heart of the favourite disc, as the prototype draws it: its 20px
-/// SVG heart (`M12 20s-7-4.4-7-10…`) is about 12px wide and centres at y 13
-/// of 24, 0.8px below the middle. The Material heart is wider and centred,
-/// so it is drawn at 15 and moved down 1px.
+/// The heart of the favourite disc: 20px in the 40px disc, like the app's
+/// icon buttons; the glyph sits high, so it moves down 1px.
 class _HeartIcon extends StatelessWidget {
   const _HeartIcon(this.icon, {required this.color});
   final IconData icon;
@@ -453,16 +425,28 @@ class _HeartIcon extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Transform.translate(
       offset: const Offset(0, 1),
-      child: Icon(icon, size: 15, color: color),
+      child: Icon(icon, size: 20, color: color),
     ),
   );
 }
 
 // ------------------------------------------------------------ reciter tiles
 
+/// The recitation's own name. Every recitation of a reciter carries the
+/// reciter's whole moshaf list, and its `id` is its moshaf's id, so the name
+/// comes from the matching moshaf (the first one may be another recitation).
+String _recitationName(Reciter r) {
+  for (final m in r.mushaf) {
+    if (m.id == r.id) return m.name;
+  }
+  final style = r.style ?? '';
+  if (style.isNotEmpty) return style;
+  return r.mushaf.isNotEmpty ? r.mushaf.first.name : '';
+}
+
 /// "Hafs · Murattal" style label of a recitation.
 String recitationShortLabel(Reciter r) {
-  final name = r.mushaf.isNotEmpty ? r.mushaf.first.name : (r.style ?? '');
+  final name = _recitationName(r);
   // API names look like "Rewayat Hafs A'n Assem - Murattal".
   final parts = name.split(RegExp(r'\s+-\s+'));
   final riwaya =
@@ -480,8 +464,7 @@ String recitationShortLabel(Reciter r) {
 }
 
 /// Full recitation text from the data.
-String recitationLongLabel(Reciter r) =>
-    r.mushaf.isNotEmpty ? r.mushaf.first.name : (r.style ?? '');
+String recitationLongLabel(Reciter r) => _recitationName(r);
 
 /// Row of the Reciters index.
 class ListeningReciterRow extends StatelessWidget {

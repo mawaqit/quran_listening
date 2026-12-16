@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../listening/downloads_index.dart';
 import '../../listening/listening_controller.dart';
 import '../../listening/listening_playback.dart';
 import '../../listening/listening_strings.dart';
@@ -49,14 +50,33 @@ bool canPlay(BuildContext context, Reciter reciter, int surahId) =>
 bool isCurrentTrack(AudioPlayerProvider a, Reciter reciter, int surahId) =>
     a.playingRecitor?.id == reciter.id && a.playingChapter?.id == surahId;
 
+/// The downloaded surahs as a play queue, newest first (the Downloads
+/// screen's order). Surahs whose reciter or name isn't loaded are left out.
+List<ListeningTrack> downloadedTracks(
+  DownloadsIndex downloads,
+  List<Reciter> reciters,
+  List<SurahModel> surahs,
+) {
+  final byId = {for (final r in reciters) r.id: r};
+  return [
+    for (final d in downloads.surahs.reversed)
+      if ((byId[d.reciterId], surahById(surahs, d.surahId)) case (
+        final r?,
+        final s?,
+      ))
+        ListeningTrack(r, s),
+  ];
+}
+
 /// Row tap: opens the player when [surah] is already loaded, otherwise
-/// plays it (or explains why it can't offline).
+/// plays it (or explains why it can't offline). See [play] for [queue].
 Future<void> playOrOpen(
   BuildContext context,
   Reciter reciter,
   SurahModel surah, {
   Duration startAt = Duration.zero,
   bool openPlayer = false,
+  List<ListeningTrack>? queue,
 }) async {
   final audio = context.read<AudioPlayerProvider>();
   if (isCurrentTrack(audio, reciter, surah.id)) {
@@ -64,20 +84,36 @@ Future<void> playOrOpen(
     if (context.mounted) await showFullPlayer(context);
     return;
   }
-  await play(context, reciter, surah, startAt: startAt);
+  await play(context, reciter, surah, startAt: startAt, queue: queue);
   if (openPlayer && context.mounted) await showFullPlayer(context);
 }
 
-/// Starts [surah] with [reciter] from [startAt].
+/// Starts [surah] with [reciter] from [startAt]. Without [queue], the
+/// reciter's other surahs follow it; with one (e.g. the Downloads list),
+/// that list does.
 Future<bool> play(
   BuildContext context,
   Reciter reciter,
   SurahModel surah, {
   Duration startAt = Duration.zero,
+  List<ListeningTrack>? queue,
 }) async {
   if (!canPlay(context, reciter, surah.id)) {
     showListeningToast(context, context.ls.needsConnection);
     return false;
+  }
+  final index =
+      queue?.indexWhere(
+        (t) => t.reciter.id == reciter.id && t.surah.id == surah.id,
+      ) ??
+      -1;
+  if (index >= 0) {
+    return startListening(
+      context,
+      tracks: queue!,
+      startIndex: index,
+      startAt: startAt,
+    );
   }
   return playSurah(
     context,
@@ -88,18 +124,19 @@ Future<bool> play(
   );
 }
 
-/// Play/pause button of a row.
+/// Play/pause button of a row. See [play] for [queue].
 Future<void> togglePlay(
   BuildContext context,
   Reciter reciter,
-  SurahModel surah,
-) async {
+  SurahModel surah, {
+  List<ListeningTrack>? queue,
+}) async {
   final audio = context.read<AudioPlayerProvider>();
   if (isCurrentTrack(audio, reciter, surah.id)) {
     audio.isPlaying ? await audio.pause() : await audio.play();
     return;
   }
-  await play(context, reciter, surah);
+  await play(context, reciter, surah, queue: queue);
 }
 
 /// Reciter groups of the loaded reciters.

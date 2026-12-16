@@ -303,7 +303,10 @@ class _MinimiseHandle extends StatelessWidget {
             child: SizedBox(
               width: 72,
               height: 36,
+              // Always LTR: each bar pivots on its inner end, and a mirrored
+              // Row would swap them and turn the chevron upside down.
               child: Row(
+                textDirection: TextDirection.ltr,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Transform.translate(
@@ -700,18 +703,23 @@ class _SeekBarState extends State<_SeekBar> {
               ),
             ),
             const SizedBox(height: 4),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Row(
-                children: [
-                  Text(formatListeningTime(elapsed), style: time),
-                  const Spacer(),
-                  Text(
-                    '−${formatListeningTime(remaining.isNegative ? Duration.zero : remaining)}',
-                    style: time,
-                  ),
-                ],
-              ),
+            // Mirrored with the slider: elapsed sits where the fill starts
+            // (on the right in RTL). Each time keeps its digits LTR, so the
+            // minus stays in front.
+            Row(
+              children: [
+                Text(
+                  formatListeningTime(elapsed),
+                  style: time,
+                  textDirection: TextDirection.ltr,
+                ),
+                const Spacer(),
+                Text(
+                  '−${formatListeningTime(remaining.isNegative ? Duration.zero : remaining)}',
+                  style: time,
+                  textDirection: TextDirection.ltr,
+                ),
+              ],
             ),
           ],
         );
@@ -1276,9 +1284,10 @@ class _MiniSub extends StatelessWidget {
   }
 }
 
-/// 48px white disc with a purple play / pause glyph. While playing a thin
-/// ring (r 19, stroke 1.6) shows the progress; while loading a spinner
-/// replaces the glyph.
+/// Play / pause in the Quran Reading player's style: a 40px white disc with
+/// a purple glyph inside a 48px ring (stroke 2.5, round caps, 18% track).
+/// The ring shows the surah's progress, playing or paused; while loading it
+/// spins.
 class _MiniPlayButton extends StatelessWidget {
   const _MiniPlayButton({
     required this.playing,
@@ -1293,6 +1302,9 @@ class _MiniPlayButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   static const _purple = _MiniCard._purple;
+  static const _ring = Colors.white;
+  static final _track = Colors.white.withValues(alpha: 0.18);
+  static const _stroke = 2.5;
 
   @override
   Widget build(BuildContext context) {
@@ -1310,53 +1322,50 @@ class _MiniPlayButton extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              const Padding(
-                padding: EdgeInsets.all(2),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white,
-                  ),
-                  child: SizedBox.expand(),
-                ),
-              ),
-              if (playing && !buffering)
-                // Circle of radius 19 inside the 48px box.
-                Padding(
-                  padding: const EdgeInsets.all(24 - 19 - 0.8),
-                  child: Transform.flip(
-                    flipX: rtl,
-                    child: RepaintBoundary(
-                      child: ValueListenableBuilder<double>(
-                        valueListenable: context.listening.progress,
-                        builder:
-                            (_, value, __) => CustomPaint(
-                              size: Size.infinite,
-                              painter: ProgressRingPainter(
-                                progress: value,
-                                color: _purple,
-                                trackColor: _purple.withValues(alpha: 0.25),
-                                strokeWidth: 1.6,
-                              ),
-                            ),
-                      ),
-                    ),
-                  ),
-                ),
               if (buffering)
-                const SizedBox.square(
-                  dimension: 18,
+                SizedBox.square(
+                  dimension: 48,
                   child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: _purple,
+                    strokeWidth: _stroke,
+                    strokeCap: StrokeCap.round,
+                    color: _ring,
+                    backgroundColor: _track,
                   ),
                 )
               else
-                Icon(
+                Transform.flip(
+                  flipX: rtl,
+                  child: RepaintBoundary(
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: context.listening.progress,
+                      builder:
+                          (_, value, __) => CustomPaint(
+                            key: const Key('mini_progress_ring'),
+                            size: const Size.square(48),
+                            painter: ProgressRingPainter(
+                              progress: value,
+                              color: _ring,
+                              trackColor: _track,
+                              strokeWidth: _stroke,
+                            ),
+                          ),
+                    ),
+                  ),
+                ),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                ),
+                child: Icon(
                   playing ? ListeningIcons.pause : ListeningIcons.play,
                   size: 16,
                   color: _purple,
                 ),
+              ),
             ],
           ),
         ),

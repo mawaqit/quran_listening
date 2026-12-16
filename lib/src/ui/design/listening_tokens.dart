@@ -26,7 +26,8 @@ abstract final class ListeningTokens {
 
   // Tap targets and controls
   static const double minTapTarget = 44;
-  static const double headerIcon = 34;
+  /// Top bar buttons: the app's 40px.
+  static const double headerIcon = 40;
   static const double glassButton = 40;
   static const double downloadChip = 24;
   static const double playButtonLarge = 56;

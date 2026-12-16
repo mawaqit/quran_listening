@@ -32,7 +32,6 @@ const Map<String, String> kNewListeningStrings = {
   'listening_clear_all': 'Clear all',
   'listening_remove_from_recent': 'Remove {r} from recent',
   'listening_recent_cleared': 'Recent cleared',
-  'listening_reciter_search_hint': 'Reciter name, e.g. Alafasy',
   'listening_reciter_search_label':
       'Search reciters by name, in English or Arabic',
   'listening_clear': 'Clear',
@@ -199,7 +198,6 @@ class ListeningStrings {
   String removeFromRecent(String r) =>
       _f('listening_remove_from_recent', {'r': r});
   String get recentCleared => _f('listening_recent_cleared');
-  String get reciterSearchHint => _f('listening_reciter_search_hint');
   String get reciterSearchLabel => _f('listening_reciter_search_label');
   String get clear => _f('listening_clear');
   String recitersCount(int n) => _f('listening_reciters_count', {'n': n});
