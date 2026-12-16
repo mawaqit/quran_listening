@@ -62,7 +62,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Continue listening'), findsNothing);
-        expect(find.text('Your favourites'), findsOneWidget);
+        expect(find.text('Your favorites'), findsOneWidget);
         expect(find.byKey(const Key('favourites_add')), findsOneWidget);
         expect(find.text('Suggested reciters'), findsOneWidget);
         expect(find.text('Recently played'), findsNothing);
@@ -546,7 +546,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField).last, 'Sudays');
       await settle(tester);
-      expect(find.text('1 reciters'), findsOneWidget);
+      expect(find.text('1 reciter'), findsOneWidget);
       expect(find.textContaining('Sudais'), findsOneWidget);
       expect(find.textContaining('Alafasy'), findsNothing);
 
@@ -719,7 +719,7 @@ void main() {
       await tester.tap(find.byKey(const Key('favourite_1')));
       await tester.pump();
       expect(env.favourites.favoriteReciterUuids, ['1']);
-      expect(toasts, ['Mishary Alafasy added to favourites']);
+      expect(toasts, ['Mishary Alafasy added to favorites']);
     });
   });
 
@@ -732,7 +732,7 @@ void main() {
       await settle(tester);
       expect(find.byKey(const Key('reciter_row_1')), findsOneWidget);
       expect(find.byKey(const Key('reciter_row_3')), findsNothing);
-      expect(find.text('1 reciters'), findsOneWidget);
+      expect(find.text('1 reciter'), findsOneWidget);
     });
 
     testWidgets('Recent shelf fits two-line names at large text', (
@@ -835,7 +835,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.byKey(const Key('reciter_filter_favourites')));
       await settle(tester);
-      expect(find.text('No favourite reciters yet'), findsOneWidget);
+      expect(find.text('No favorite reciters yet'), findsOneWidget);
       await tester.tap(find.byKey(const Key('browse_all_reciters')));
       await settle(tester);
       expect(find.text('All reciters'), findsOneWidget);
