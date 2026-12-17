@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -749,11 +750,9 @@ class ListeningReciterAvatar extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    group.name,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
+                  _AvatarName(
+                    name: group.name,
+                    width: small ? 64 : 68,
                     style: _nameStyle.copyWith(
                       color: isCurrent ? c.accent : c.ink2,
                     ),
@@ -840,6 +839,61 @@ class ListeningReciterAvatar extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// A reciter's name under the photo, on up to two lines, never split inside
+/// a word ("Abdulrahma / n"). A word wider than the avatar takes up to 5px
+/// of the 14px gap on each side, like the prototype's text spilling over;
+/// wider still, the name gets smaller until the word fits.
+class _AvatarName extends StatelessWidget {
+  const _AvatarName({
+    required this.name,
+    required this.width,
+    required this.style,
+  });
+
+  final String name;
+  final double width;
+  final TextStyle style;
+
+  static const _spill = 5.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    var widest = 0.0;
+    for (final word in name.split(RegExp(r'\s+'))) {
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: base),
+        maxLines: 1,
+        textDirection: direction,
+        textScaler: scaler,
+      )..layout();
+      if (painter.width > widest) widest = painter.width;
+      painter.dispose();
+    }
+    final room = width + 2 * _spill;
+    // Rounding: a word exactly as wide as the room must still fit.
+    final lineWidth = (widest.ceilToDouble() + 1).clamp(width, room);
+    final shrink = widest + 1 > room ? room / (widest + 1) : 1.0;
+    return OverflowBox(
+      minWidth: lineWidth,
+      maxWidth: lineWidth,
+      fit: OverflowBoxFit.deferToChild,
+      child: Text(
+        name,
+        maxLines: 2,
+        textAlign: TextAlign.center,
+        overflow: TextOverflow.ellipsis,
+        style: style.copyWith(
+          fontSize: (base.fontSize ?? 12) * shrink,
+          letterSpacing: (base.letterSpacing ?? 0) * shrink,
+        ),
       ),
     );
   }
