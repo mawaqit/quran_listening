@@ -134,6 +134,64 @@ void main() {
       expect(find.text('overlay'), findsOneWidget);
     });
 
+    testWidgets('names follow a language change while a surah plays', (
+      tester,
+    ) async {
+      final reciter = fakeReciters().first;
+      env.audio
+        ..playingRecitor = reciter
+        ..playingChapter = fakeSurahs()[35];
+      await tester.pumpWidget(
+        env.app(
+          const Stack(
+            children: [
+              ListeningHome(),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: ListeningMiniPlayer(),
+              ),
+            ],
+          ),
+        ),
+      );
+      await settle(tester);
+      final card = find.byKey(const Key('listening_continue_card'));
+      final mini = find.byKey(const Key('listening_mini_player'));
+      expect(
+        find.descendant(of: card, matching: find.text('Ya-Sin')),
+        findsOneWidget,
+      );
+
+      // The lists reload in Arabic; the player keeps its old objects.
+      env.reciters
+        ..reciters = [
+          for (final r in env.reciters.reciters)
+            r.id == reciter.id ? r.copyWith(reciterName: 'مشاري العفاسي') : r,
+        ]
+        ..notifyListeners();
+      env.recitations.useSurahs([
+        for (final s in fakeSurahs()) s.id == 36 ? s.copyWith(name: 'يس') : s,
+      ]);
+      await settle(tester);
+
+      for (final where in [card, mini]) {
+        expect(
+          find.descendant(of: where, matching: find.text('يس')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: where,
+            matching: find.textContaining('مشاري العفاسي'),
+          ),
+          findsWidgets,
+        );
+      }
+      expect(find.text('Ya-Sin'), findsNothing);
+    });
+
     testWidgets('a loaded surah shows the mini player', (tester) async {
       env.audio
         ..playingRecitor = fakeReciters().first

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ import '../design/listening_tokens.dart';
 import '../design/progress_play_button.dart';
 import '../design/reciter_photo.dart';
 import '../design/surah_glyph.dart';
+import 'actions.dart' show listeningNowPlaying;
 import 'common.dart';
 import 'downloads_screen.dart' show listeningHidesNavbar;
 import 'sheets.dart';
@@ -200,8 +202,8 @@ class _ListeningFullPlayerState extends State<ListeningFullPlayer>
   @override
   Widget build(BuildContext context) {
     final audio = context.watch<AudioPlayerProvider>();
-    final surah = audio.playingChapter;
-    final reciter = audio.playingRecitor ?? audio.currentReciterDetail;
+    final (playingReciter, surah) = listeningNowPlaying(context);
+    final reciter = playingReciter ?? audio.currentReciterDetail;
     final height =
         MediaQuery.sizeOf(context).height * ListeningTokens.playerSheetFraction;
     if (surah == null || reciter == null) {
@@ -693,11 +695,15 @@ class _SeekBarState extends State<_SeekBar> {
                   value: value,
                   max: max > 0 ? max : 1,
                   onChanged: max > 0 ? (v) => setState(() => _drag = v) : null,
-                  onChangeEnd: (v) async {
-                    await audio.audioPlayer.seek(
-                      Duration(milliseconds: v.round()),
+                  // Let go of the dragged spot now, not when the seek ends:
+                  // when the stream fails, Android never ends the seek, and
+                  // the bar would stay there. The seek moves the position
+                  // before the bar redraws.
+                  onChangeEnd: (v) {
+                    unawaited(
+                      audio.audioPlayer.seek(Duration(milliseconds: v.round())),
                     );
-                    if (mounted) setState(() => _drag = null);
+                    setState(() => _drag = null);
                   },
                 ),
               ),
@@ -733,6 +739,7 @@ class _Controls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final surahName = (listeningNowPlaying(context).$2?.name ?? '').trim();
     final c = ListeningColors.of(context);
     final audio = context.watch<AudioPlayerProvider>();
     final player = audio.audioPlayer;
@@ -915,8 +922,8 @@ class _Controls extends StatelessWidget {
                   buffering
                       ? ls.loading
                       : playing
-                      ? ls.pauseSurah((audio.playingChapter?.name ?? '').trim())
-                      : ls.playSurah((audio.playingChapter?.name ?? '').trim()),
+                      ? ls.pauseSurah(surahName)
+                      : ls.playSurah(surahName),
               onTap: () => playing ? audio.pause() : audio.play(),
               child:
                   buffering
@@ -974,9 +981,7 @@ class ListeningMiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final audio = context.watch<AudioPlayerProvider>();
-    final surah = audio.playingChapter;
-    final reciter = audio.playingRecitor;
+    final (reciter, surah) = listeningNowPlaying(context);
     return ValueListenableBuilder<bool>(
       valueListenable: listeningHidesNavbar,
       builder:

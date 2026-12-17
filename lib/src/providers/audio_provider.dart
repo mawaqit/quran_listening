@@ -53,7 +53,12 @@ class AudioPlayerProvider extends ChangeNotifier {
   Reciter? reciter;
   Reciter? playingRecitor;
   int? currentReciterId;
-  late List<SurahModel> chapters;
+  List<SurahModel> chapters = [];
+
+  /// The saved file of [surahId] in [reciter]'s recitation, or null. Set by
+  /// whoever starts playback, so a stream that fails can switch to a file
+  /// saved since the queue was built.
+  String? Function(Reciter reciter, int surahId)? savedFileFor;
 
   SurahModel? playingChapter;
   int? playingChapterIndex;
@@ -307,6 +312,7 @@ class AudioPlayerProvider extends ChangeNotifier {
     final resumeIndex = _audioPlayer.currentIndex;
     final resumePosition =
         rewoundBeforeError ? _positionBeforeRewind : _position;
+    if (await _switchToSavedFiles(resumeIndex, resumePosition)) return;
     if (await checkInternetConnection()) return;
 
     _resumeIndex = resumeIndex;
@@ -332,7 +338,7 @@ class AudioPlayerProvider extends ChangeNotifier {
     if (!_audioPlayer.playing) return;
     try {
       await _audioPlayer.setAudioSources(
-        List.of(_audioPlayer.audioSources),
+        _withSavedFiles() ?? List.of(_audioPlayer.audioSources),
         initialIndex: _resumeIndex,
         initialPosition: _resumePosition,
       );
@@ -343,6 +349,81 @@ class AudioPlayerProvider extends ChangeNotifier {
         stackTrace: stackTrace,
       );
     }
+  }
+
+  /// The queue with each stream that has a saved file now replaced by the
+  /// file; null when there is none.
+  List<AudioSource>? _withSavedFiles() {
+    final find = savedFileFor;
+    final sources = _audioPlayer.audioSources;
+    if (find == null || sources.isEmpty) return null;
+    var changed = false;
+    final out = <AudioSource>[];
+    for (var i = 0; i < sources.length; i++) {
+      final source = sources[i];
+      final reciter =
+          reciters.length == sources.length
+              ? reciters[i]
+              : reciters.length == 1
+              ? reciters.first
+              : null;
+      final surah = i < chapters.length ? chapters[i] : null;
+      final path =
+          source is UriAudioSource &&
+                  source.uri.scheme.startsWith('http') &&
+                  reciter != null &&
+                  surah != null
+              ? find(reciter, surah.id)
+              : null;
+      if (path == null) {
+        out.add(source);
+      } else {
+        out.add(AudioSource.file(path, tag: (source as UriAudioSource).tag));
+        changed = true;
+      }
+    }
+    return changed ? out : null;
+  }
+
+  /// Reloads the queue with saved files in place of streams, at [index] and
+  /// [position], when the surah at [index] has one. A stream keeps playing
+  /// from its buffer after the download, so this runs when it fails.
+  /// Playback goes on if it was playing. Returns false when [index] has no
+  /// saved file.
+  Future<bool> _switchToSavedFiles(int? index, Duration position) async {
+    final sources = _withSavedFiles();
+    final i = index ?? 0;
+    if (sources == null || i >= sources.length) return false;
+    final source = sources[i];
+    if (source is! UriAudioSource || source.uri.scheme != 'file') return false;
+    try {
+      await _audioPlayer.setAudioSources(
+        sources,
+        initialIndex: i,
+        initialPosition: position,
+      );
+      return true;
+    } catch (e, stackTrace) {
+      Log.e(
+        'Error switching to saved file: $e',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return false;
+    }
+  }
+
+  /// When a stream is waiting for the network but its surah is saved now,
+  /// plays the file from where the stream stopped. Returns false otherwise.
+  Future<bool> playSavedFileIfStuck() async {
+    if (!waitingForNetwork.value) return false;
+    if (!await _switchToSavedFiles(_resumeIndex, _resumePosition)) {
+      return false;
+    }
+    _stopWaitingForNetwork();
+    if (!_audioPlayer.playing) unawaited(_audioPlayer.play());
+    notifyListeners();
+    return true;
   }
 
   void _stopWaitingForNetwork() {
@@ -485,6 +566,7 @@ class AudioPlayerProvider extends ChangeNotifier {
       // Another app player (Azkar, Duas, the mushaf) may hold the single
       // background slot, even while paused: let the app stop it first.
       await onClaimAudioSession?.call();
+      if (await playSavedFileIfStuck()) return;
       if (hasCompleted) {
         // Ended: play the last surah again from its start.
         await _leaveCompleted();

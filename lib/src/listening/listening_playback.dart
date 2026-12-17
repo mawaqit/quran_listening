@@ -55,11 +55,17 @@ Future<bool> startListening(
   final audio = context.read<AudioPlayerProvider>();
   final downloads = context.read<DownloadController>();
   final wanted = tracks[startIndex.clamp(0, tracks.length - 1)];
+  audio.savedFileFor =
+      (r, surahId) => downloads.singleSavedRecitation(
+        reciterId: r.id,
+        recitationId: surahId,
+      );
 
   if (audio.playingChapter?.id == wanted.surah.id &&
       audio.playingRecitor?.id == wanted.reciter.id &&
       audio.audioPlayer.audioSource != null) {
-    if (!audio.isPlaying) await audio.play();
+    // Stuck waiting for the network: play() switches to the saved file.
+    if (!audio.isPlaying || audio.waitingForNetwork.value) await audio.play();
     return true;
   }
 

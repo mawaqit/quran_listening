@@ -312,15 +312,9 @@ class _ContinueCard extends StatelessWidget {
     List<Reciter> reciters,
     List<SurahModel> surahs,
   ) {
-    final audio = context.watch<AudioPlayerProvider>();
-    if (audio.playingRecitor != null && audio.playingChapter != null) {
+    if (listeningNowPlaying(context) case (final r?, final s?)) {
       return _ContinueCard(
-        item: _ContinueItem(
-          audio.playingRecitor!,
-          surahById(surahs, audio.playingChapter!.id) ?? audio.playingChapter!,
-          Duration.zero,
-          live: true,
-        ),
+        item: _ContinueItem(r, s, Duration.zero, live: true),
       );
     }
     final history = context.listening.history;
@@ -390,8 +384,10 @@ class _ContinueCard extends StatelessWidget {
     }
     final audio = context.read<AudioPlayerProvider>();
     if (item.live) {
+      // Stuck waiting for the network: play the saved file instead.
+      if (await audio.playSavedFileIfStuck()) return;
       if (audio.isPlaying) {
-        await showFullPlayer(context);
+        if (context.mounted) await showFullPlayer(context);
         return;
       }
       if (audio.audioPlayer.processingState == ProcessingState.completed) {

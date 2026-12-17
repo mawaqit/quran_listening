@@ -31,6 +31,32 @@ List<SurahModel> listeningSurahs(BuildContext context, {bool listen = false}) {
       : context.read<RecitorsProvider>().surahList;
 }
 
+/// The playing reciter and surah, with names in the app language.
+///
+/// [AudioPlayerProvider] keeps the objects playback started with, so after a
+/// language change their names stay in the old language until something else
+/// plays. The current lists have the same ids in the new language.
+(Reciter?, SurahModel?) listeningNowPlaying(BuildContext context) {
+  final audio = context.watch<AudioPlayerProvider>();
+  final reciters = context.select<RecitorsProvider, List<Reciter>>(
+    (p) => p.reciters,
+  );
+  final surahs = listeningSurahs(context, listen: true);
+  final r = audio.playingRecitor;
+  final s = audio.playingChapter;
+  Reciter? fresh(Reciter r) {
+    for (final x in reciters) {
+      if (x.id == r.id) return x;
+    }
+    return null;
+  }
+
+  return (
+    r == null ? null : fresh(r) ?? r,
+    s == null ? null : surahById(surahs, s.id) ?? s,
+  );
+}
+
 SurahModel? surahById(List<SurahModel> surahs, int id) {
   for (final s in surahs) {
     if (s.id == id) return s;
@@ -80,7 +106,8 @@ Future<void> playOrOpen(
 }) async {
   final audio = context.read<AudioPlayerProvider>();
   if (isCurrentTrack(audio, reciter, surah.id)) {
-    if (!audio.isPlaying) await audio.play();
+    // Stuck waiting for the network: play() switches to the saved file.
+    if (!audio.isPlaying || audio.waitingForNetwork.value) await audio.play();
     if (context.mounted) await showFullPlayer(context);
     return;
   }
