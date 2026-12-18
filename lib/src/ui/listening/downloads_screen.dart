@@ -93,10 +93,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
   Future<void> _delete(List<_Row> all) async {
     final ls = context.ls;
-    final targets =
-        _selected!.isEmpty
-            ? all
-            : all.where((r) => _selected!.contains(r.key)).toList();
+    final targets = all.where((r) => _selected!.contains(r.key)).toList();
     // Selection always asks "Delete n surahs?" (prototype `delall`, sel).
     final ok = await showDeleteConfirm(
       context,
@@ -276,8 +273,10 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             ),
           ],
         ),
+        // Delete shows once something is selected: "Delete all" when every
+        // download is, "Delete n" otherwise.
         bottomNavigationBar:
-            _selecting
+            selected.isNotEmpty
                 // `.selbar`: over the list, fading up from the page colour;
                 // slides up as selection starts (`sbIn .22s`).
                 ? TweenAnimationBuilder<double>(
@@ -313,10 +312,10 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                       danger: true,
                       icon: ListeningIcons.delete,
                       label:
-                          selected.isEmpty
+                          all.every((r) => selected.contains(r.key))
                               ? ls.deleteAll
                               : ls.deleteN(selected.length),
-                      onPressed: selected.isEmpty ? null : () => _delete(all),
+                      onPressed: () => _delete(all),
                     ),
                   ),
                 )

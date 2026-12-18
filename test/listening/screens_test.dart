@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mawaqit_quran_listening/mawaqit_quran_listening.dart';
 
 import 'package:mawaqit_quran_listening/src/ui/listening/common.dart'
-    show ListeningCheckCircle, debugListeningToast;
+    show ListeningCheckCircle, ListeningPrimaryButton, debugListeningToast;
 
 import 'package:mawaqit_quran_listening/src/ui/design/listening_icons.dart';
 import 'package:mawaqit_quran_listening/src/ui/listening/sheets.dart'
@@ -999,6 +999,41 @@ void main() {
       await tester.tap(find.byKey(const Key('downloads_cancel_select')));
       await settle(tester);
       expect(find.text('Downloads'), findsOneWidget);
+    });
+
+    testWidgets('Delete shows only with a selection; all of it is Delete all', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await saveDownload(1, 18);
+        await saveDownload(3, 36);
+      });
+      await tester.pumpWidget(env.app(const DownloadsScreen()));
+      await settle(tester);
+      final delete = find.byKey(const Key('downloads_delete'));
+      String label() =>
+          tester
+              .widget<ListeningPrimaryButton>(
+                find.byKey(const Key('downloads_delete')),
+              )
+              .label;
+
+      await tester.tap(find.byKey(const Key('downloads_select')));
+      await settle(tester);
+      expect(delete, findsNothing);
+
+      await tester.tap(find.byKey(const Key('download_row_1:18')));
+      await settle(tester);
+      expect(label(), isNot('Delete all'));
+
+      await tester.tap(find.byKey(const Key('download_row_3:36')));
+      await settle(tester);
+      expect(label(), 'Delete all');
+
+      await tester.tap(find.byKey(const Key('downloads_select_all')));
+      await settle(tester);
+      expect(find.text('Select surahs'), findsOneWidget);
+      expect(delete, findsNothing);
     });
   });
 
