@@ -114,11 +114,27 @@ class Mushaf {
       name: json['name'],
       server: json['server'],
       totalSurah: json['surah_total'],
-      surahsList:
-          json['surah_list'] == null && json['surahs_list'] is Iterable
-              ? json['surahs_list'].map<String>((e) => e.toString()).toList()
-              : json['surah_list'].split(',') as List<String>,
+      surahsList: _parseSurahsList(json),
     );
+  }
+
+  static List<String> _parseSurahsList(Map<String, dynamic> json) {
+    final rawList = json['surahs_list'];
+    if (json['surah_list'] == null && rawList is Iterable) {
+      return rawList
+          .map<String>((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+    final rawCsv = json['surah_list'];
+    if (rawCsv is String && rawCsv.trim().isNotEmpty) {
+      return rawCsv
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+    return const [];
   }
 
   Map<String, dynamic> toMap() {
