@@ -104,6 +104,10 @@ void main() {
   testWidgets('a downloaded card on the home queues the downloads too', (
     tester,
   ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(412, 915);
+    addTearDown(tester.view.reset);
     await saveAll(tester);
     await tester.pumpWidget(env.app(const ListeningHome()));
     await settle(tester);

@@ -282,7 +282,7 @@ class _MinimiseHandle extends StatelessWidget {
         width: 22,
         height: 5,
         decoration: BoxDecoration(
-          color: c.ink3.withValues(alpha: 0.95),
+          color: c.handle,
           borderRadius: BorderRadius.circular(3),
         ),
       ),
@@ -700,9 +700,7 @@ class _SeekBarState extends State<_SeekBar> {
                   // the bar would stay there. The seek moves the position
                   // before the bar redraws.
                   onChangeEnd: (v) {
-                    unawaited(
-                      audio.audioPlayer.seek(Duration(milliseconds: v.round())),
-                    );
+                    unawaited(audio.seekTo(Duration(milliseconds: v.round())));
                     setState(() => _drag = null);
                   },
                 ),

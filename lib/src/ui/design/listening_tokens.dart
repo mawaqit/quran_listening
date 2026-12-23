@@ -15,6 +15,9 @@ abstract final class ListeningTokens {
   static const double radiusMiniPlayer = 22;
   static const double radiusSheet = 28;
   static const double radiusBottomSheet = 24;
+
+  /// The most of the screen a bottom sheet takes.
+  static const double maxSheetFraction = 0.85;
   static const double radiusSearch = 14;
 
   // Spacing
@@ -26,6 +29,7 @@ abstract final class ListeningTokens {
 
   // Tap targets and controls
   static const double minTapTarget = 44;
+
   /// Top bar buttons: the app's 40px.
   static const double headerIcon = 40;
   static const double glassButton = 40;
@@ -105,6 +109,9 @@ class ListeningColors {
 
   /// Selected rows and pills (`--tint-2`).
   Color get tint12 => accent.withValues(alpha: isDark ? 0.14 : 0.12);
+
+  /// The handle on top of the full player and the bottom sheets.
+  Color get handle => ink3.withValues(alpha: 0.95);
 
   /// Rings, tracks and borders of selected rows (`--tint-3`).
   Color get tint22 => accent.withValues(alpha: isDark ? 0.26 : 0.22);

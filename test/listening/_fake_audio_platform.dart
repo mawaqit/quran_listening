@@ -59,6 +59,7 @@ class FakePlatformPlayer extends AudioPlayerPlatform {
 
   void emit({
     Duration position = Duration.zero,
+    Duration? buffered,
     bool error = false,
     ProcessingStateMessage state = ProcessingStateMessage.ready,
   }) => _events.add(
@@ -66,7 +67,7 @@ class FakePlatformPlayer extends AudioPlayerPlatform {
       processingState: error ? ProcessingStateMessage.idle : state,
       updateTime: DateTime.now(),
       updatePosition: position,
-      bufferedPosition: position,
+      bufferedPosition: buffered ?? position,
       duration: const Duration(minutes: 10),
       icyMetadata: null,
       currentIndex: _index,
@@ -91,10 +92,12 @@ class FakePlatformPlayer extends AudioPlayerPlatform {
 
   /// Like ExoPlayer when its source fails: a seek never answers.
   bool seekHangs = false;
+  final seeks = <SeekRequest>[];
   Completer<SeekResponse>? _hangingSeek;
 
   @override
   Future<SeekResponse> seek(SeekRequest request) async {
+    seeks.add(request);
     if (seekHangs) return (_hangingSeek = Completer<SeekResponse>()).future;
     _index = request.index ?? _index;
     return SeekResponse();

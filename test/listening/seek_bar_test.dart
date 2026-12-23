@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,5 +65,40 @@ void main() {
     expect(find.text('3:08'), findsOneWidget);
 
     await tester.runAsync(() => env.audio.disposePlayer(notify: false));
+  });
+
+  testWidgets('iOS: a drag offline stops the timer and shows the wait', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    env.audio.dispose();
+    final audio =
+        env.audio = AudioPlayerProvider(checkInternet: () async => false);
+    await tester.runAsync(() async {
+      audio
+        ..reciters = [fakeReciters().first]
+        ..chapters = [fakeSurahs()[35]]
+        ..subscribeToStreams();
+      env.controller.attach(audio);
+      await audio.audioPlayer.setAudioSource(
+        AudioSource.uri(Uri.parse('https://cdn.example/36.mp3')),
+      );
+      unawaited(audio.audioPlayer.play());
+      await audio.seekTo(const Duration(minutes: 5));
+      platform.player.emit(
+        position: const Duration(minutes: 5),
+        buffered: const Duration(minutes: 1),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
+    });
+    await tester.pumpWidget(env.app(const ListeningFullPlayer()));
+    await settle(tester);
+    // The player itself runs on without sound.
+    expect(audio.audioPlayer.position, greaterThan(const Duration(minutes: 5)));
+    expect(env.controller.position.value, const Duration(minutes: 5));
+    expect(find.text('5:00'), findsOneWidget);
+    expect(find.textContaining('Waiting for connection'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+    await tester.runAsync(() => audio.disposePlayer(notify: false));
   });
 }

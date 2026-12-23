@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:mawaqit_mobile_i18n/gen_l10n/app_localizations.dart';
 import 'package:mawaqit_quran_listening/mawaqit_quran_listening.dart';
+import 'package:mawaqit_quran_listening/src/listening/reciter_artwork.dart';
 import 'package:provider/provider.dart';
 
 import '_fixtures.dart';
@@ -59,11 +61,32 @@ List<Reciter> fakeReciters() => [
   recitation(3, name: 'Abdul Rahman Al-Sudais'),
 ];
 
+/// Reciter photos as when offline with none saved: the real ones need the
+/// device's folders, a database and the network.
+class _NoPhotos extends Fake implements BaseCacheManager {
+  @override
+  Stream<FileResponse> getFileStream(
+    String url, {
+    String? key,
+    Map<String, String>? headers,
+    bool? withProgress,
+  }) => Stream.error(const SocketException('offline'));
+
+  /// For the lock screen: never there, so playing goes on without it.
+  @override
+  Future<Never> getSingleFile(
+    String url, {
+    String key = '',
+    Map<String, String> headers = const {},
+  }) => Completer<Never>().future;
+}
+
 /// Everything the Listening screens read, backed by temp Hive boxes.
 class ListeningTestEnv {
   late Directory dir;
   late ListeningController controller;
   late ListeningHistory history;
+  late Box historyBox;
   late RecitorsProvider reciters;
   late RecitationsManager recitations;
   late DownloadController downloads;
@@ -81,9 +104,11 @@ class ListeningTestEnv {
     dir = await Directory.systemTemp.createTemp('listening_ui');
     Hive.init(dir.path);
     final tag = DateTime.now().microsecondsSinceEpoch;
+    ReciterArtwork.photos = _NoPhotos();
     ReciterHiveManager().recitationsBox = await Hive.openBox('rec$tag');
     ReciterHiveManager().recitersBox = await Hive.openBox('reciters$tag');
-    history = ListeningHistory(await Hive.openBox('hist$tag'));
+    historyBox = await Hive.openBox('hist$tag');
+    history = ListeningHistory(historyBox);
     controller =
         ListeningController(
             connectivity: ListeningConnectivity(

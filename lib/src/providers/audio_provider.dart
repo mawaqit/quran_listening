@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:mawaqit_core_logger/mawaqit_core_logger.dart';
@@ -21,6 +22,11 @@ class AudioPlayerProvider extends ChangeNotifier {
   /// Lets the host app release its own player before this one takes the
   /// single audio session `just_audio_background` allows.
   static Future<void> Function()? onClaimAudioSession;
+
+  AudioPlayerProvider({Future<bool> Function()? checkInternet})
+    : _checkInternet = checkInternet ?? checkInternetConnection;
+
+  final Future<bool> Function() _checkInternet;
 
   final AudioPlayer _audioPlayer = AudioPlayer();
 
@@ -46,6 +52,29 @@ class AudioPlayerProvider extends ChangeNotifier {
   Duration _positionBeforeRewind = Duration.zero;
   DateTime? _rewoundAt;
 
+  /// Offline, iOS reports no error when a stream has no sound left: it still
+  /// says it plays, and its position goes on past what is downloaded. So on
+  /// iOS this looks for that itself; other platforms report the error.
+  Timer? _stallTimer;
+  static const _stallCheckEvery = Duration(milliseconds: 500);
+
+  /// Where the sound ran out, and since when; null while there is sound.
+  Duration? _stalledAt;
+  DateTime? _stalledSince;
+  DateTime? _soundSince;
+  bool _isCheckingStall = false;
+
+  /// Whether [waitingForNetwork] comes from a stall, not from an error.
+  bool _waitingAfterStall = false;
+  Duration? _seekTarget;
+  int? _playingIndex;
+
+  /// Whether the player's place in the queue is not the surah to show: once
+  /// it is closed, it still reports the last surah, and while [setPlaylist]
+  /// loads, the first of the new queue.
+  bool _ignoresIndex = false;
+  int _playlistLoads = 0;
+
   OverlayEntry? floatingPlayer;
   PlayerType? playerType;
 
@@ -59,6 +88,11 @@ class AudioPlayerProvider extends ChangeNotifier {
   /// whoever starts playback, so a stream that fails can switch to a file
   /// saved since the queue was built.
   String? Function(Reciter reciter, int surahId)? savedFileFor;
+
+  /// The address [surahId] in [reciter]'s recitation streams from, or null.
+  /// Set with [savedFileFor], so a surah deleted from the device since the
+  /// queue was built can stream instead.
+  String? Function(Reciter reciter, int surahId)? streamUrlFor;
 
   SurahModel? playingChapter;
   int? playingChapterIndex;
@@ -205,20 +239,35 @@ class AudioPlayerProvider extends ChangeNotifier {
       }
     }
 
+    final load = ++_playlistLoads;
+    _ignoresIndex = true;
     notifyListeners();
 
     try {
-      await onClaimAudioSession?.call();
-      await _waitForSafeState();
-      await _audioPlayer.setAudioSources([]);
-      await Future.delayed(const Duration(milliseconds: 50));
-      await _audioPlayer.setAudioSources(playlist, initialIndex: index);
+      // Another surah may be tapped, or the player closed, meanwhile.
+      bool replaced() => load != _playlistLoads;
+      try {
+        await onClaimAudioSession?.call();
+        await _waitForSafeState();
+        if (replaced()) return;
+        await _audioPlayer.setAudioSources([]);
+        await Future.delayed(const Duration(milliseconds: 50));
+        if (replaced()) return;
+        await _audioPlayer.setAudioSources(playlist, initialIndex: index);
+      } finally {
+        if (!replaced()) {
+          _ignoresIndex = false;
+          _onIndex(_audioPlayer.currentIndex);
+        }
+      }
+      if (replaced()) return;
       await _audioPlayer.play();
     } catch (_) {}
   }
 
   Future<void> playIndex({int? index}) async {
     if (index != null) {
+      _ignoresIndex = false;
       await onClaimAudioSession?.call();
       await _audioPlayer.seek(Duration.zero, index: index);
       _audioPlayer.play();
@@ -226,6 +275,7 @@ class AudioPlayerProvider extends ChangeNotifier {
   }
 
   Future<void> setAudioSource(String url) async {
+    _ignoresIndex = false;
     await onClaimAudioSession?.call();
     await _audioPlayer.setAudioSource(
       AudioSource.uri(Uri.parse(url)),
@@ -251,6 +301,9 @@ class AudioPlayerProvider extends ChangeNotifier {
     });
 
     // high-frequency → no notify here
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      _stallTimer = Timer.periodic(_stallCheckEvery, (_) => _checkStall());
+    }
     _positionSub = _audioPlayer.positionStream.listen((newPosition) {
       if (newPosition < const Duration(seconds: 1) &&
           _position > const Duration(seconds: 5)) {
@@ -263,31 +316,7 @@ class AudioPlayerProvider extends ChangeNotifier {
       }
     });
 
-    _indexSub = _audioPlayer.currentIndexStream.listen((event) {
-      _rewoundAt = null;
-      if (event != null) {
-        playingChapterIndex = event;
-        if (chapters.isNotEmpty && event < chapters.length) {
-          playingChapter = chapters[event];
-          playingChapterId = playingChapter!.id;
-        } else {
-          playingChapter = null;
-          playingChapterId = null;
-        }
-
-        if (reciters.isNotEmpty) {
-          if (event >= 0 && event < reciters.length) {
-            playingRecitor = reciters[event];
-          } else {
-            playingRecitor = reciters.first;
-          }
-        } else {
-          playingRecitor = null;
-        }
-
-        notifyListeners();
-      }
-    });
+    _indexSub = _audioPlayer.currentIndexStream.listen(_onIndex);
 
     _loopModeSub = _audioPlayer.loopModeStream.listen((event) {
       _loopMode = event;
@@ -302,6 +331,43 @@ class AudioPlayerProvider extends ChangeNotifier {
     _errorSub = _audioPlayer.errorStream.listen(_onPlaybackError);
   }
 
+  /// Selects the surah at [event] in the queue.
+  void _onIndex(int? event) {
+    if (_ignoresIndex) return;
+    _rewoundAt = null;
+    if (event != _playingIndex) {
+      // Another surah: the spot belonged to the last one.
+      _playingIndex = event;
+      _seekTarget = null;
+      _clearStall();
+      if (_waitingAfterStall && event != _resumeIndex) {
+        _stopWaitingForNetwork();
+      }
+    }
+    if (event != null) {
+      playingChapterIndex = event;
+      if (chapters.isNotEmpty && event < chapters.length) {
+        playingChapter = chapters[event];
+        playingChapterId = playingChapter!.id;
+      } else {
+        playingChapter = null;
+        playingChapterId = null;
+      }
+
+      if (reciters.isNotEmpty) {
+        if (event >= 0 && event < reciters.length) {
+          playingRecitor = reciters[event];
+        } else {
+          playingRecitor = reciters.first;
+        }
+      } else {
+        playingRecitor = null;
+      }
+
+      notifyListeners();
+    }
+  }
+
   Future<void> _onPlaybackError(PlayerException error) async {
     Log.e('Playback error: ${error.code} ${error.message}');
     if (waitingForNetwork.value) return;
@@ -312,33 +378,43 @@ class AudioPlayerProvider extends ChangeNotifier {
     final resumeIndex = _audioPlayer.currentIndex;
     final resumePosition =
         rewoundBeforeError ? _positionBeforeRewind : _position;
-    if (await _switchToSavedFiles(resumeIndex, resumePosition)) return;
-    if (await checkInternetConnection()) return;
+    if (await _reloadQueue(resumeIndex, resumePosition)) return;
+    if (await _checkInternet()) {
+      // The file may have been deleted: stream it.
+      await _reloadQueue(resumeIndex, resumePosition, online: true);
+      return;
+    }
+    if (waitingForNetwork.value) return;
 
-    _resumeIndex = resumeIndex;
-    _resumePosition = resumePosition;
-    waitingForNetwork.value = true;
-    _reconnectTimer = Timer.periodic(
-      const Duration(seconds: 3),
-      (_) => _resumeWhenOnline(),
-    );
+    _waitForNetwork(resumeIndex, resumePosition);
   }
 
   Future<void> _resumeWhenOnline() async {
     if (_isCheckingConnection) return;
     _isCheckingConnection = true;
-    final online = await checkInternetConnection();
+    final online = await _checkInternet();
     _isCheckingConnection = false;
     if (!online || !waitingForNetwork.value) return;
 
+    // After a stall the player is still loaded: it only has to go back to the
+    // spot, also when paused.
+    final stillLoaded =
+        _waitingAfterStall &&
+        _audioPlayer.processingState != ProcessingState.idle;
     _stopWaitingForNetwork();
+    if (stillLoaded) {
+      if (!await _reloadQueue(_resumeIndex, _resumePosition)) {
+        await _audioPlayer.seek(_resumePosition, index: _resumeIndex);
+      }
+      return;
+    }
     // A failed source leaves the player idle with `playing` still true, so it
     // has to be reloaded; skip if the user paused while offline. `load()` would
     // restart from the queue's original start, so reload at the saved spot.
     if (!_audioPlayer.playing) return;
     try {
       await _audioPlayer.setAudioSources(
-        _withSavedFiles() ?? List.of(_audioPlayer.audioSources),
+        _refreshedQueue() ?? List.of(_audioPlayer.audioSources),
         initialIndex: _resumeIndex,
         initialPosition: _resumePosition,
       );
@@ -351,9 +427,9 @@ class AudioPlayerProvider extends ChangeNotifier {
     }
   }
 
-  /// The queue with each stream that has a saved file now replaced by the
-  /// file; null when there is none.
-  List<AudioSource>? _withSavedFiles() {
+  /// The queue as the device has it now: a stream saved since plays from its
+  /// file, and a file deleted since streams. Null when nothing changed.
+  List<AudioSource>? _refreshedQueue() {
     final find = savedFileFor;
     final sources = _audioPlayer.audioSources;
     if (find == null || sources.isEmpty) return null;
@@ -368,34 +444,41 @@ class AudioPlayerProvider extends ChangeNotifier {
               ? reciters.first
               : null;
       final surah = i < chapters.length ? chapters[i] : null;
-      final path =
-          source is UriAudioSource &&
-                  source.uri.scheme.startsWith('http') &&
-                  reciter != null &&
-                  surah != null
-              ? find(reciter, surah.id)
-              : null;
-      if (path == null) {
-        out.add(source);
-      } else {
-        out.add(AudioSource.file(path, tag: (source as UriAudioSource).tag));
-        changed = true;
+      AudioSource? replacement;
+      if (source is UriAudioSource && reciter != null && surah != null) {
+        final path = find(reciter, surah.id);
+        if (source.uri.scheme.startsWith('http')) {
+          if (path != null) {
+            replacement = AudioSource.file(path, tag: source.tag);
+          }
+        } else if (path == null) {
+          final url = streamUrlFor?.call(reciter, surah.id);
+          if (url != null) {
+            replacement = AudioSource.uri(Uri.parse(url), tag: source.tag);
+          }
+        }
       }
+      out.add(replacement ?? source);
+      changed = changed || replacement != null;
     }
     return changed ? out : null;
   }
 
-  /// Reloads the queue with saved files in place of streams, at [index] and
-  /// [position], when the surah at [index] has one. A stream keeps playing
-  /// from its buffer after the download, so this runs when it fails.
-  /// Playback goes on if it was playing. Returns false when [index] has no
-  /// saved file.
-  Future<bool> _switchToSavedFiles(int? index, Duration position) async {
-    final sources = _withSavedFiles();
+  /// Reloads the [_refreshedQueue] at [index] and [position], when the surah
+  /// at [index] is saved, or [online] so it can stream. The player keeps what
+  /// it has loaded after a download or a delete, so this runs when it fails.
+  /// Playback goes on if it was playing. Returns false when it didn't reload.
+  Future<bool> _reloadQueue(
+    int? index,
+    Duration position, {
+    bool online = false,
+  }) async {
+    final sources = _refreshedQueue();
     final i = index ?? 0;
     if (sources == null || i >= sources.length) return false;
     final source = sources[i];
-    if (source is! UriAudioSource || source.uri.scheme != 'file') return false;
+    final saved = source is UriAudioSource && source.uri.scheme == 'file';
+    if (!saved && !online) return false;
     try {
       await _audioPlayer.setAudioSources(
         sources,
@@ -404,11 +487,7 @@ class AudioPlayerProvider extends ChangeNotifier {
       );
       return true;
     } catch (e, stackTrace) {
-      Log.e(
-        'Error switching to saved file: $e',
-        error: e,
-        stackTrace: stackTrace,
-      );
+      Log.e('Error reloading the queue: $e', error: e, stackTrace: stackTrace);
       return false;
     }
   }
@@ -417,7 +496,7 @@ class AudioPlayerProvider extends ChangeNotifier {
   /// plays the file from where the stream stopped. Returns false otherwise.
   Future<bool> playSavedFileIfStuck() async {
     if (!waitingForNetwork.value) return false;
-    if (!await _switchToSavedFiles(_resumeIndex, _resumePosition)) {
+    if (!await _reloadQueue(_resumeIndex, _resumePosition)) {
       return false;
     }
     _stopWaitingForNetwork();
@@ -426,9 +505,130 @@ class AudioPlayerProvider extends ChangeNotifier {
     return true;
   }
 
+  /// Where playback waits for sound, while the player's own position runs on
+  /// without any (iOS only). Null when the player's position is right.
+  Duration? get heldPosition =>
+      _waitingAfterStall ? _resumePosition : _stalledAt;
+
+  /// Moves the current surah to [position], also while waiting for the
+  /// network: playback then goes on from there.
+  Future<void> seekTo(Duration position) {
+    _clearStall();
+    _seekTarget = position;
+    if (waitingForNetwork.value) _resumePosition = position;
+    return _audioPlayer.seek(position);
+  }
+
+  /// Whether a stream should be playing but has nothing downloaded to play.
+  bool get _isOutOfSound {
+    if (!_audioPlayer.playing) return false;
+    final sources = _audioPlayer.audioSources;
+    final index = _audioPlayer.currentIndex ?? 0;
+    final source = index < sources.length ? sources[index] : null;
+    if (source is! UriAudioSource || !source.uri.scheme.startsWith('http')) {
+      return false;
+    }
+    return switch (_audioPlayer.processingState) {
+      ProcessingState.buffering => true,
+      ProcessingState.ready =>
+        _audioPlayer.position >
+            _audioPlayer.bufferedPosition + const Duration(milliseconds: 200),
+      _ => false,
+    };
+  }
+
+  /// Notes where the sound runs out, and waits for the network there when the
+  /// device is offline.
+  Future<void> _checkStall() async {
+    if (_waitingAfterStall) return _checkStallEnded();
+    if (waitingForNetwork.value || !_isOutOfSound) return _clearStall();
+
+    final now = DateTime.now();
+    if (_stalledAt == null) {
+      final position = _audioPlayer.position;
+      final target = _seekTarget;
+      // Noticed a moment after a seek: the spot is where the user dragged.
+      final sinceSeek = target == null ? null : position - target;
+      _stalledAt =
+          sinceSeek != null &&
+                  !sinceSeek.isNegative &&
+                  sinceSeek < const Duration(seconds: 3)
+              ? target
+              : position;
+      _stalledSince = now;
+    }
+    if (_isCheckingStall ||
+        now.difference(_stalledSince!) < const Duration(seconds: 1)) {
+      return;
+    }
+    _isCheckingStall = true;
+    final online = await _checkInternet();
+    _isCheckingStall = false;
+    final stalledAt = _stalledAt;
+    if (stalledAt == null || waitingForNetwork.value || !_isOutOfSound) return;
+    if (online) {
+      // Only slow: look again in a second.
+      _stalledSince = DateTime.now();
+      return;
+    }
+    final index = _audioPlayer.currentIndex;
+    if (await _reloadQueue(index, stalledAt)) return _clearStall();
+    // It may have changed while looking for a file.
+    if (_stalledAt != stalledAt || waitingForNetwork.value) return;
+    _clearStall();
+    _waitingAfterStall = true;
+    _waitForNetwork(index, stalledAt);
+  }
+
+  /// While waiting after a stall: goes on when there is sound again, and
+  /// otherwise keeps the silent player from running on to the next surah.
+  void _checkStallEnded() {
+    if (!_audioPlayer.playing ||
+        _audioPlayer.processingState == ProcessingState.idle) {
+      _soundSince = null;
+      return;
+    }
+    final ahead = _audioPlayer.position - _resumePosition;
+    if (_isOutOfSound) {
+      _soundSince = null;
+      if (ahead > const Duration(seconds: 2)) {
+        unawaited(_audioPlayer.seek(_resumePosition));
+      }
+      return;
+    }
+    final now = DateTime.now();
+    _soundSince ??= now;
+    if (now.difference(_soundSince!) < _stallCheckEvery) return;
+    final position = _resumePosition;
+    _stopWaitingForNetwork();
+    if (ahead > const Duration(seconds: 2)) {
+      unawaited(_audioPlayer.seek(position));
+    }
+  }
+
+  void _clearStall() {
+    _stalledAt = null;
+    _stalledSince = null;
+  }
+
+  /// Shows that playback waits, and tries again from [position] until the
+  /// network is back.
+  void _waitForNetwork(int? index, Duration position) {
+    _resumeIndex = index;
+    _resumePosition = position;
+    waitingForNetwork.value = true;
+    _reconnectTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _resumeWhenOnline(),
+    );
+  }
+
   void _stopWaitingForNetwork() {
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _waitingAfterStall = false;
+    _soundSince = null;
+    _clearStall();
     waitingForNetwork.value = false;
   }
 
@@ -500,6 +700,9 @@ class AudioPlayerProvider extends ChangeNotifier {
     // Clear playingRecitor to ensure next check doesn't use stale value
     // This is especially important when switching between reciters
     playingRecitor = null;
+    _playlistLoads++;
+    _ignoresIndex = true;
+    _seekTarget = null;
     _stopWaitingForNetwork();
 
     if (notify) notifyListeners();
@@ -523,6 +726,7 @@ class AudioPlayerProvider extends ChangeNotifier {
     _shuffleSub?.cancel();
     _errorSub?.cancel();
     _reconnectTimer?.cancel();
+    _stallTimer?.cancel();
 
     _playerStateSub = null;
     _durationSub = null;

@@ -38,8 +38,11 @@ void main() {
         PlayerType.reciterUnLikedSurahs,
       ),
     );
-    // setPlaylist waits 50 ms before it loads.
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    // setPlaylist waits before it loads, longer on a busy machine.
+    for (var i = 0; i < 100 && platform.loads.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(platform.loads, hasLength(1));
   });
 

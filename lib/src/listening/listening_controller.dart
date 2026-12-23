@@ -19,6 +19,7 @@ import '../utils/listening_utils/surah_availability.dart';
 import 'connectivity_state.dart';
 import 'downloads_index.dart';
 import 'listening_history.dart';
+import 'reciter_artwork.dart';
 import 'listening_playback.dart';
 import 'reciter_group.dart';
 import 'surah_reciter_index.dart';
@@ -107,6 +108,7 @@ class ListeningController extends ChangeNotifier {
         _history = await ListeningHistory.open();
         _history!.addListener(notifyListeners);
         _prefs = await Hive.openBox(prefsBoxName);
+        ReciterArtwork.rememberIn(_prefs!);
         notifyListeners();
       } catch (e, st) {
         Log.e('Listening history unavailable: $e', error: e, stackTrace: st);
@@ -193,9 +195,10 @@ class ListeningController extends ChangeNotifier {
       ..add(player.currentIndexStream.listen((_) => _record(force: true)));
   }
 
-  void _onPosition(Duration p) {
+  void _onPosition(Duration playerPosition) {
     final audio = _audio;
     if (audio == null) return;
+    final p = audio.heldPosition ?? playerPosition;
     final total = audio.audioPlayer.duration ?? Duration.zero;
     position.value = p;
     progress.value =
@@ -212,7 +215,7 @@ class ListeningController extends ChangeNotifier {
     final reciter = audio.playingRecitor;
     final surah = audio.playingChapter;
     if (reciter == null || surah == null) return;
-    final pos = audio.audioPlayer.position;
+    final pos = audio.heldPosition ?? audio.audioPlayer.position;
     if (pos <= Duration.zero && !force) return;
     unawaited(
       history.record(

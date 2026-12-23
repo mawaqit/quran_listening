@@ -5,12 +5,12 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:provider/provider.dart';
 
-import '../core/api/quran_api.dart';
 import '../models/reciter.dart';
 import '../models/surah_model.dart';
 import '../providers/audio_provider.dart';
 import '../providers/download_controller.dart';
 import '../utils/listening_utils/surah_availability.dart';
+import 'reciter_artwork.dart';
 
 /// One surah to play, with the recitation it is played in.
 @immutable
@@ -25,18 +25,19 @@ String surahAudioUrl(Reciter reciter, int surahId) =>
     '${reciter.serverUrl ?? ''}${surahId.toString().padLeft(3, '0')}.mp3';
 
 /// The lock-screen and notification entry for a track: surah name, reciter
-/// name and the reciter's photo.
-MediaItem mediaItemFor(ListeningTrack t) => MediaItem(
+/// name and [artUri], the reciter's photo or the logo ([ReciterArtwork]).
+MediaItem mediaItemFor(ListeningTrack t, {Uri? artUri}) => MediaItem(
   id: '${t.reciter.id}:${t.surah.id}',
   title: (t.surah.name ?? '').trim(),
   album: t.reciter.reciterName,
   artist: t.reciter.reciterName,
   displaySubtitle: t.reciter.reciterName,
-  artUri:
-      t.reciter.mainReciterId == null
-          ? null
-          : Uri.parse(reciterPictureUrl(t.reciter.mainReciterId!)),
+  artUri: artUri,
 );
+
+/// Counts the starts: finding the artwork takes a moment, and only the last
+/// surah tapped may play.
+int _starts = 0;
 
 /// Starts [tracks] at [startIndex] in the shared [AudioPlayerProvider].
 ///
@@ -52,9 +53,13 @@ Future<bool> startListening(
   Duration startAt = Duration.zero,
 }) async {
   if (tracks.isEmpty) return false;
+  final start = ++_starts;
   final audio = context.read<AudioPlayerProvider>();
   final downloads = context.read<DownloadController>();
   final wanted = tracks[startIndex.clamp(0, tracks.length - 1)];
+  audio.streamUrlFor =
+      (r, surahId) =>
+          (r.serverUrl ?? '').isEmpty ? null : surahAudioUrl(r, surahId);
   audio.savedFileFor =
       (r, surahId) => downloads.singleSavedRecitation(
         reciterId: r.id,
@@ -69,20 +74,26 @@ Future<bool> startListening(
     return true;
   }
 
+  final artwork = await ReciterArtwork.forReciters(
+    tracks.map((t) => t.reciter.mainReciterId),
+  );
+  if (start != _starts) return true;
+
   final playable = <ListeningTrack>[];
   final sources = <AudioSource>[];
   for (final t in tracks) {
+    final tag = mediaItemFor(t, artUri: artwork[t.reciter.mainReciterId]);
     final path = downloads.singleSavedRecitation(
       reciterId: t.reciter.id,
       recitationId: t.surah.id,
     );
     if (path != null) {
-      sources.add(AudioSource.file(path, tag: mediaItemFor(t)));
+      sources.add(AudioSource.file(path, tag: tag));
     } else if ((t.reciter.serverUrl ?? '').isNotEmpty) {
       sources.add(
         AudioSource.uri(
           Uri.parse(surahAudioUrl(t.reciter, t.surah.id)),
-          tag: mediaItemFor(t),
+          tag: tag,
         ),
       );
     } else {
@@ -94,8 +105,8 @@ Future<bool> startListening(
   final index = playable.indexOf(wanted).clamp(0, playable.length - 1);
 
   await audio.disposePlayer(notify: false);
+  if (start != _starts) return true;
   audio.subscribeToStreams();
-  audio.setPlayingRecitor(playable[index].reciter);
   // setPlaylist awaits just_audio's play(), which only completes when
   // playback stops: don't wait for it.
   unawaited(
