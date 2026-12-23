@@ -114,7 +114,9 @@ class _ListeningHomeState extends State<ListeningHome> {
     ];
 
     final children = <Widget>[];
-    if (offline) children.add(const _OfflineStrip());
+    if (offline) {
+      children.add(_OfflineStrip(hasDownloads: !downloads.isEmpty));
+    }
     if (loading) {
       children.add(const _HomeSkeleton());
     } else {
@@ -125,17 +127,8 @@ class _ListeningHomeState extends State<ListeningHome> {
         children
           ..add(ListeningSectionHeader(title: ls.reciters))
           ..add(const _RecitersError());
-      } else if (offline) {
-        final offlineGroups = [
-          for (final g in groups)
-            if (g.recitations.any((r) => downloads.countFor(r.id) > 0)) g,
-        ];
-        if (offlineGroups.isNotEmpty) {
-          children
-            ..add(ListeningSectionHeader(title: ls.availableOffline))
-            ..add(_ReciterShelf(groups: offlineGroups));
-        }
       } else {
+        // The same offline as online: the reciters are saved on the device.
         // The design has no Recently played shelf: favourites only. With
         // none yet the shelf stays, holding an Add avatar that opens the
         // reciters list, where the hearts are.
@@ -162,7 +155,7 @@ class _ListeningHomeState extends State<ListeningHome> {
         }
       }
 
-      if (!failed && !offline && downloads.isEmpty) {
+      if (!failed && downloads.isEmpty) {
         children
           ..add(ListeningSectionHeader(title: ls.downloadedSurahs))
           ..add(_DownloadsEmptyCard(onBrowse: _openIndex));
@@ -244,7 +237,10 @@ class _ListeningHomeState extends State<ListeningHome> {
 }
 
 class _OfflineStrip extends StatelessWidget {
-  const _OfflineStrip();
+  const _OfflineStrip({required this.hasDownloads});
+
+  /// Without downloads it doesn't say that they still play.
+  final bool hasDownloads;
 
   @override
   Widget build(BuildContext context) {
@@ -270,7 +266,7 @@ class _OfflineStrip extends StatelessWidget {
                     text: ls.offlineTitle,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  TextSpan(text: ' ${ls.offlineSub}'),
+                  if (hasDownloads) TextSpan(text: ' ${ls.offlineSub}'),
                 ],
               ),
               style: TextStyle(fontSize: 14, height: 1.4, color: c.ink),

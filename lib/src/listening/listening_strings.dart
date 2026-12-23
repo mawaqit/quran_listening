@@ -50,7 +50,6 @@ class ListeningStrings {
   String get yourFavourites => _tr.listening_your_favorites;
   String get suggestedReciters => _tr.listening_suggested_reciters;
   String get downloadedSurahs => _tr.listening_downloaded_surahs;
-  String get availableOffline => _tr.listening_available_offline;
   String favouriteLabel(String r) => _tr.listening_favorite_reciter(r);
   String surahNumber(int n) => _tr.listening_surah_number(n);
   String get allReciters => _tr.listening_all_reciters;

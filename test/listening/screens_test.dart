@@ -401,19 +401,42 @@ void main() {
       expect(find.text('Suggested reciters'), findsOneWidget);
     });
 
-    testWidgets('offline shows the strip and only what plays offline', (
-      tester,
-    ) async {
+    /// Offline the home keeps the online sections, downloads or not.
+    Future<void> pumpOfflineHome(WidgetTester tester) async {
+      // Tall enough to build every section.
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(412, 1400);
+      addTearDown(tester.view.reset);
       env.online = false;
-      await tester.runAsync(() => saveDownload(1, 18));
       await tester.pumpWidget(env.app(const ListeningHome()));
       await tester.runAsync(() => env.controller.connectivity.refresh());
       await settle(tester);
       expect(find.byKey(const Key('listening_offline_strip')), findsOneWidget);
-      expect(find.text('Available offline'), findsOneWidget);
+      expect(find.byKey(const Key('favourites_add')), findsOneWidget);
+      expect(find.text('Suggested reciters'), findsOneWidget);
       expect(find.text('Downloaded surahs'), findsOneWidget);
-      expect(find.text('Suggested reciters'), findsNothing);
+      expect(find.text('Available offline'), findsNothing);
+    }
+
+    testWidgets('offline with downloads: the online sections and the strip', (
+      tester,
+    ) async {
+      await tester.runAsync(() => saveDownload(1, 18));
+      await pumpOfflineHome(tester);
       expect(find.byKey(const Key('downloaded_card_1_18')), findsOneWidget);
+      expect(
+        find.textContaining('Downloaded surahs still play'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('offline without downloads: the same, no word of downloads', (
+      tester,
+    ) async {
+      await pumpOfflineHome(tester);
+      expect(find.byKey(const Key('home_downloads_empty')), findsOneWidget);
+      expect(find.text('You’re offline.'), findsOneWidget);
+      expect(find.textContaining('still play'), findsNothing);
     });
 
     testWidgets('failed reciters show the error card with Retry', (
