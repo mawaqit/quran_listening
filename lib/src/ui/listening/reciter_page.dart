@@ -18,6 +18,7 @@ import '../../providers/recitation_controller.dart';
 import '../../providers/reciters_controller.dart';
 import '../../utils/listening_utils/surah_availability.dart';
 import '../design/glass.dart';
+import '../design/list_fade.dart';
 import '../design/listening_icons.dart';
 import '../design/listening_tokens.dart';
 import '../design/progress_play_button.dart';
@@ -326,7 +327,7 @@ class _ReciterPageState extends State<ReciterPage> {
                           ),
                         ),
                         // Rows never show behind the pinned header.
-                        _ClipUnderPinned(
+                        SliverFadeUnderPinned(
                           sliver: SliverMainAxisGroup(
                             slivers: [
                               ..._list(context, surahs, recorded),
@@ -1312,60 +1313,5 @@ class _RenderMeasureHeight extends RenderProxyBox {
     if (height == _reported) return;
     _reported = height;
     WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(height));
-  }
-}
-
-/// Clips its sliver below the pinned headers over it, so rows scrolling up
-/// disappear under the header instead of showing around it.
-class _ClipUnderPinned extends SingleChildRenderObjectWidget {
-  const _ClipUnderPinned({required Widget sliver}) : super(child: sliver);
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderClipUnderPinned();
-}
-
-class _RenderClipUnderPinned extends RenderProxySliver {
-  final _clip = LayerHandle<ClipRectLayer>();
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final overlap = constraints.overlap;
-    if (overlap <= 0 || !geometry!.visible) {
-      _clip.layer = null;
-      super.paint(context, offset);
-      return;
-    }
-    _clip.layer = context.pushClipRect(
-      needsCompositing,
-      offset,
-      Rect.fromLTRB(
-        0,
-        overlap,
-        constraints.crossAxisExtent,
-        math.max(overlap, geometry!.paintExtent),
-      ),
-      super.paint,
-      oldLayer: _clip.layer,
-    );
-  }
-
-  @override
-  bool hitTest(
-    SliverHitTestResult result, {
-    required double mainAxisPosition,
-    required double crossAxisPosition,
-  }) =>
-      mainAxisPosition >= constraints.overlap &&
-      super.hitTest(
-        result,
-        mainAxisPosition: mainAxisPosition,
-        crossAxisPosition: crossAxisPosition,
-      );
-
-  @override
-  void dispose() {
-    _clip.layer = null;
-    super.dispose();
   }
 }

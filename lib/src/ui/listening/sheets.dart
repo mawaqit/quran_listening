@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,6 +12,7 @@ import '../../providers/favorite_reciter.dart';
 import '../../providers/reciters_controller.dart';
 import '../../utils/listening_utils/surah_availability.dart';
 import '../design/listening_icons.dart';
+import '../design/list_fade.dart';
 import '../design/listening_tokens.dart';
 import '../design/reciter_photo.dart';
 import 'actions.dart';
@@ -31,6 +33,7 @@ Future<void> showMissingSurahsSheet(
   final controller = context.listening;
   return showListeningSheet<void>(
     context,
+    toEdge: true,
     builder:
         (_) => ChangeNotifierProvider<ListeningController>.value(
           value: controller,
@@ -55,6 +58,7 @@ Future<void> showChangeReciterSheet(
   final controller = context.listening;
   return showListeningSheet<void>(
     context,
+    toEdge: true,
     builder:
         (_) => ChangeNotifierProvider<ListeningController>.value(
           value: controller,
@@ -66,11 +70,6 @@ Future<void> showChangeReciterSheet(
           ),
         ),
   );
-}
-
-double _sheetHeight(BuildContext context) {
-  final m = MediaQuery.of(context);
-  return m.size.height - m.padding.top - 40 - 22;
 }
 
 class _MissingSheet extends StatefulWidget {
@@ -112,6 +111,11 @@ class _MissingSheetState extends State<_MissingSheet> {
   }
 
   Future<void> _playWith(Reciter reciter, SurahModel surah) async {
+    // Offline and not saved: stay here, where another one can be picked.
+    if (!canPlay(context, reciter, surah.id)) {
+      showListeningToast(context, context.ls.needsConnection);
+      return;
+    }
     final host = widget.host;
     Navigator.of(context).pop();
     if (!host.mounted) return;
@@ -126,13 +130,12 @@ class _MissingSheetState extends State<_MissingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final child = _surah == null ? _step1(context) : _step2(context, _surah!);
-    return _full
-        ? SizedBox(height: _sheetHeight(context), child: child)
-        : ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: _sheetHeight(context)),
-          child: child,
-        );
+    // The same widget either way: another one would rebuild the search field,
+    // which closes the keyboard.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: _full ? double.infinity : 0),
+      child: _surah == null ? _step1(context) : _step2(context, _surah!),
+    );
   }
 
   Widget _step1(BuildContext context) {
@@ -175,36 +178,43 @@ class _MissingSheetState extends State<_MissingSheet> {
         ),
         const SizedBox(height: 12),
         Flexible(
-          child:
-              shown.isEmpty
-                  ? ListeningNoHit(
-                    title: ls.noSurahMatches(q),
-                    sub: ls.noSurahMatchesSub,
-                  )
-                  : ListView.separated(
-                    controller: _scroll,
-                    shrinkWrap: !_full,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    itemCount: shown.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, i) {
-                      final s = shown[i];
-                      final best = index.bestFor(
-                        s.id,
-                        exceptMainReciterId: widget.reciter.mainReciterId,
-                      );
-                      return ListeningSurahTile(
-                        key: Key('missing_surah_${s.id}'),
-                        surah: s,
-                        subtitle: ls.versesCount(surahVerseCount(s.id)),
-                        dimmed: best == null || !canPlay(context, best, s.id),
-                        onTap: () {
-                          if (best == null) return;
-                          _playWith(best, s);
-                        },
-                      );
-                    },
-                  ),
+          child: ListeningListFade(
+            child:
+                shown.isEmpty
+                    ? ListeningNoHit(
+                      title: ls.noSurahMatches(q),
+                      sub: ls.noSurahMatchesSub,
+                    )
+                    : ListView.separated(
+                      controller: _scroll,
+                      shrinkWrap: !_full,
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        0,
+                        16,
+                        12 + listeningSheetBottom(context),
+                      ),
+                      itemCount: shown.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, i) {
+                        final s = shown[i];
+                        final best = index.bestFor(
+                          s.id,
+                          exceptMainReciterId: widget.reciter.mainReciterId,
+                        );
+                        return ListeningSurahTile(
+                          key: Key('missing_surah_${s.id}'),
+                          surah: s,
+                          subtitle: ls.versesCount(surahVerseCount(s.id)),
+                          dimmed: best == null || !canPlay(context, best, s.id),
+                          onTap: () {
+                            if (best == null) return;
+                            _playWith(best, s);
+                          },
+                        );
+                      },
+                    ),
+          ),
         ),
       ],
     );
@@ -217,17 +227,27 @@ class _MissingSheetState extends State<_MissingSheet> {
     );
     final favourites = context.watch<FavoriteReciter>().favoriteReciterUuids;
     final index = context.listening.surahIndex(reciters);
+    // Rebuilds the rows when the connection changes: [canPlay] only reads it.
+    context.select<ListeningController, bool>((l) => l.connectivity.isOffline);
+    bool playable(Reciter r) => canPlay(context, r, surah.id);
+    // Offline, a saved recitation stands for its reciter.
+    final recitations = index
+        .otherRecitersFor(
+          surah.id,
+          exceptReciterId: widget.reciter.id,
+          exceptMainReciterId: widget.reciter.mainReciterId,
+        )
+        .sortedBy<num>((r) => playable(r) ? 0 : 1);
     final seen = <int>{};
     final others = <Reciter>[
-      for (final r in index.otherRecitersFor(
-        surah.id,
-        exceptReciterId: widget.reciter.id,
-        exceptMainReciterId: widget.reciter.mainReciterId,
-      ))
+      for (final r in recitations)
         if (seen.add(r.mainReciterId ?? -r.id)) r,
     ];
     bool fav(Reciter r) => favourites.contains('${r.id}');
     others.sort((a, b) {
+      // What can play first, as on the reciter page.
+      final p = (playable(a) ? 0 : 1).compareTo(playable(b) ? 0 : 1);
+      if (p != 0) return p;
       final f = (fav(a) ? 0 : 1).compareTo(fav(b) ? 0 : 1);
       if (f != 0) return f;
       return reciterSortKey(
@@ -264,24 +284,32 @@ class _MissingSheetState extends State<_MissingSheet> {
         ),
         const SizedBox(height: 12),
         Flexible(
-          child:
-              list.isEmpty
-                  ? ListeningNoHit(
-                    title: ls.noReciterMatches(q),
-                    sub: ls.noReciterMatchesSub,
-                  )
-                  : ListView.separated(
-                    controller: _scroll,
-                    shrinkWrap: !_full,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    itemCount: list.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder:
-                        (context, i) => _ReciterTile(
-                          reciter: list[i],
-                          onTap: () => _playWith(list[i], surah),
-                        ),
-                  ),
+          child: ListeningListFade(
+            child:
+                list.isEmpty
+                    ? ListeningNoHit(
+                      title: ls.noReciterMatches(q),
+                      sub: ls.noReciterMatchesSub,
+                    )
+                    : ListView.separated(
+                      controller: _scroll,
+                      shrinkWrap: !_full,
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        0,
+                        16,
+                        12 + listeningSheetBottom(context),
+                      ),
+                      itemCount: list.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder:
+                          (context, i) => _ReciterTile(
+                            reciter: list[i],
+                            dimmed: !playable(list[i]),
+                            onTap: () => _playWith(list[i], surah),
+                          ),
+                    ),
+          ),
         ),
       ],
     );
@@ -303,65 +331,75 @@ TextSpan _boldName(String template, String name, TextStyle nameStyle) {
 }
 
 class _ReciterTile extends StatelessWidget {
-  const _ReciterTile({required this.reciter, required this.onTap});
+  const _ReciterTile({
+    required this.reciter,
+    required this.onTap,
+    this.dimmed = false,
+  });
   final Reciter reciter;
+
+  /// Can't play now, like [ListeningSurahTile.dimmed].
+  final bool dimmed;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
-    return Material(
-      color: c.raise,
-      borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
-      child: InkWell(
-        key: Key('other_reciter_${reciter.id}'),
+    return Opacity(
+      opacity: dimmed ? 0.45 : 1,
+      child: Material(
+        color: c.raise,
         borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
-        onTap: onTap,
-        // `.rtile .rt-main`: min 64, padding 8 12 8 10 (+4 end), photo 48
-        // with a hairline ring, text gap 2.
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 16, 8),
-            child: Row(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [BoxShadow(color: c.hair, spreadRadius: 1)],
+        child: InkWell(
+          key: Key('other_reciter_${reciter.id}'),
+          borderRadius: BorderRadius.circular(ListeningTokens.radiusTile),
+          onTap: onTap,
+          // `.rtile .rt-main`: min 64, padding 8 12 8 10 (+4 end), photo 48
+          // with a hairline ring, text gap 2.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 16, 8),
+              child: Row(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: c.hair, spreadRadius: 1)],
+                    ),
+                    child: ReciterPhoto(
+                      mainReciterId: reciter.mainReciterId,
+                      size: 48,
+                    ),
                   ),
-                  child: ReciterPhoto(
-                    mainReciterId: reciter.mainReciterId,
-                    size: 48,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        reciter.reciterName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: c.ink,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          reciter.reciterName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: c.ink,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        recitationLongLabel(reciter),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: c.ink3),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          recitationLongLabel(reciter),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: c.ink3),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

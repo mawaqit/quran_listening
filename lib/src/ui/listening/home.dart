@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:provider/provider.dart';
 
+import '../../extensions/theme_extension.dart';
 import '../../listening/downloads_index.dart';
 import '../../listening/listening_controller.dart';
 import '../../listening/listening_history.dart';
@@ -141,7 +142,8 @@ class _ListeningHomeState extends State<ListeningHome> {
             for (final g in favourites)
               if (g.mainReciterId != null) g.mainReciterId!,
           },
-          limit: 4,
+          // More than any row shows: it takes what fits.
+          limit: 20,
         );
         if (suggested.isNotEmpty) {
           children
@@ -151,7 +153,7 @@ class _ListeningHomeState extends State<ListeningHome> {
                 onSeeAll: _openIndex,
               ),
             )
-            ..add(_SuggestedGrid(groups: suggested));
+            ..add(_SuggestedRow(groups: suggested));
         }
       }
 
@@ -301,7 +303,7 @@ class _ContinueCard extends StatelessWidget {
   const _ContinueCard({required this.item});
   final _ContinueItem item;
 
-  /// The card for the live session, or the best history item; null when
+  /// The card for the live session, or the last surah played; null when
   /// there is nothing to continue.
   static Widget? forHome(
     BuildContext context,
@@ -337,16 +339,10 @@ class _ContinueCard extends StatelessWidget {
         if (itemOf(e) case final i?) (e, i),
     ];
     if (items.isEmpty) return null;
+    // Offline too, greyed out if it can't play: a downloaded one instead
+    // would not be the last surah played.
     final pick =
-        items
-            .where(
-              (p) =>
-                  !p.$1.isFinished &&
-                  canPlay(context, p.$2.reciter, p.$2.surah.id),
-            )
-            .firstOrNull ??
-        items.where((p) => !p.$1.isFinished).firstOrNull ??
-        items.first;
+        items.where((p) => !p.$1.isFinished).firstOrNull ?? items.first;
     return _ContinueCard(item: pick.$2);
   }
 
@@ -489,6 +485,7 @@ class _FolioCardState extends State<_FolioCard> {
     final sub = widget.sub;
     final trailing = widget.trailing;
     final c = ListeningColors.of(context);
+    final arabic = context.isArabicLanguage;
     final radius = BorderRadius.circular(ListeningTokens.radiusCard);
     return Container(
       decoration: BoxDecoration(
@@ -520,35 +517,33 @@ class _FolioCardState extends State<_FolioCard> {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 20,
-                          height: 1.2,
-                          fontWeight: FontWeight.w700,
-                          color: c.folioInk,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 14),
-                      // 32px glyph at line-height 1 with -4px block margins:
-                      // it takes 24px of the row.
-                      child: SizedBox(
-                        width: 40,
-                        height: 24,
-                        child: OverflowBox(
-                          maxHeight: 64,
-                          child: SurahGlyph(
-                            surahId: surahId,
-                            size: 32,
+                    // In Arabic the calligraphy alone: the name beside it
+                    // would say the same twice.
+                    if (!arabic) ...[
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 20,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
                             color: c.folioInk,
                           ),
                         ),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    // Beside the name it takes 24px of the row, so the card
+                    // keeps its height.
+                    Align(
+                      widthFactor: 1,
+                      heightFactor: arabic ? 1 : 24 / 40,
+                      child: SurahGlyph(
+                        surahId: surahId,
+                        size: 40,
+                        color: c.folioInk,
                       ),
                     ),
                   ],
@@ -665,6 +660,16 @@ class _FolioDisc extends StatelessWidget {
   }
 }
 
+/// Between the home's favourite avatars, and between its suggested cards.
+const _kReciterGap = 8.0;
+
+/// Those avatars and cards have one size: as many as fit in [width] (without
+/// the side margins) at 64px or more, enlarged to fill it.
+({int count, double size}) _reciterRow(double width) {
+  final count = math.max(1, (width + _kReciterGap) ~/ (64 + _kReciterGap));
+  return (count: count, size: (width - (count - 1) * _kReciterGap) / count);
+}
+
 /// Horizontal row of reciter avatars.
 class _ReciterShelf extends StatelessWidget {
   const _ReciterShelf({required this.groups, this.onAdd});
@@ -676,25 +681,33 @@ class _ReciterShelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The avatar + 2px above and below.
-    return SizedBox(
-      height: 4 + ListeningReciterAvatar.extent(context),
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-        itemCount: groups.isEmpty && onAdd != null ? 1 : groups.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 14),
-        itemBuilder: (context, i) {
-          if (groups.isEmpty) return _AddFavouriteAvatar(onTap: onAdd!);
-          // The prototype's home avatars (`rav`) are a photo and a name:
-          // no playing highlight and no favourite badge.
-          final g = groups[i];
-          return ListeningReciterAvatar(
-            group: g,
-            onTap: () => openReciter(context, g),
-          );
-        },
-      ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final size = _reciterRow(box.maxWidth - 2 * 16).size;
+        // The avatar + 2px above and below.
+        return SizedBox(
+          height: 4 + ListeningReciterAvatar.extent(context, size: size),
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+            itemCount: groups.isEmpty && onAdd != null ? 1 : groups.length,
+            separatorBuilder: (_, __) => const SizedBox(width: _kReciterGap),
+            itemBuilder: (context, i) {
+              if (groups.isEmpty) {
+                return _AddFavouriteAvatar(size: size, onTap: onAdd!);
+              }
+              // The prototype's home avatars (`rav`) are a photo and a name:
+              // no playing highlight and no favourite badge.
+              final g = groups[i];
+              return ListeningReciterAvatar(
+                group: g,
+                size: size,
+                onTap: () => openReciter(context, g),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
@@ -702,7 +715,8 @@ class _ReciterShelf extends StatelessWidget {
 /// The empty Your favourites shelf: a dashed + circle the size of a reciter
 /// avatar, named "Add", that opens the reciters list.
 class _AddFavouriteAvatar extends StatelessWidget {
-  const _AddFavouriteAvatar({required this.onTap});
+  const _AddFavouriteAvatar({required this.size, required this.onTap});
+  final double size;
   final VoidCallback onTap;
 
   @override
@@ -710,7 +724,7 @@ class _AddFavouriteAvatar extends StatelessWidget {
     final ls = context.ls;
     final c = ListeningColors.of(context);
     return SizedBox(
-      width: 68,
+      width: size,
       child: Semantics(
         button: true,
         label: '${ls.addFavourite}, ${ls.yourFavourites}',
@@ -722,7 +736,7 @@ class _AddFavouriteAvatar extends StatelessWidget {
           child: Column(
             children: [
               SizedBox.square(
-                dimension: 60,
+                dimension: size,
                 child: CustomPaint(
                   painter: _DashedCirclePainter(color: c.accent),
                   child: DecoratedBox(
@@ -730,7 +744,7 @@ class _AddFavouriteAvatar extends StatelessWidget {
                       shape: BoxShape.circle,
                       color: c.accent.withValues(alpha: 0.08),
                     ),
-                    child: Icon(ListeningIcons.plus, size: 22, color: c.accent),
+                    child: Icon(ListeningIcons.plus, size: 25, color: c.accent),
                   ),
                 ),
               ),
@@ -888,8 +902,9 @@ class _BalancedText extends StatelessWidget {
   }
 }
 
-class _SuggestedGrid extends StatelessWidget {
-  const _SuggestedGrid({required this.groups});
+/// One row of suggested reciters, as many as fit: See all has the rest.
+class _SuggestedRow extends StatelessWidget {
+  const _SuggestedRow({required this.groups});
   final List<ReciterGroup> groups;
 
   @override
@@ -898,22 +913,20 @@ class _SuggestedGrid extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: LayoutBuilder(
         builder: (context, box) {
-          // Every tile's name at one size: the largest that fits each word
+          final (:count, :size) = _reciterRow(box.maxWidth);
+          final shown = groups.take(count).toList();
+          // Every card's name at one size: the largest that fits each word
           // on a line, so a long word ("Abdulrahman") isn't cut in two.
-          final tile = (box.maxWidth - 3 * 10) / 4;
           final fontSize = _suggestedNameSize(context, [
-            for (final g in groups.take(4)) g.name,
-          ], tile - 2 * _kSuggestedNameInset);
+            for (final g in shown) g.name,
+          ], size - 2 * _kSuggestedNameInset);
           return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (var i = 0; i < 4; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(
-                  child:
-                      i < groups.length
-                          ? _SuggestedCard(group: groups[i], nameSize: fontSize)
-                          : const SizedBox.shrink(),
+              for (final (i, g) in shown.indexed) ...[
+                if (i > 0) const SizedBox(width: _kReciterGap),
+                SizedBox.square(
+                  dimension: size,
+                  child: _SuggestedCard(group: g, nameSize: fontSize),
                 ),
               ],
             ],
@@ -924,11 +937,12 @@ class _SuggestedGrid extends StatelessWidget {
   }
 }
 
-const _kSuggestedNameInset = 8.0;
+const _kSuggestedNameInset = 5.0;
 
 TextStyle _suggestedNameStyle(double fontSize) => TextStyle(
   fontSize: fontSize,
   height: 1.2,
+  letterSpacing: 0,
   fontWeight: FontWeight.w700,
   color: Colors.white,
   shadows: const [
@@ -945,7 +959,7 @@ TextStyle _suggestedNameStyle(double fontSize) => TextStyle(
 /// not after the hyphen of "Al-Shuraim" (a word joiner holds it).
 String _suggestedNameText(String name) => name.replaceAll('-', '-\u2060');
 
-/// 12px, or less (down to 10px) when a word of one of [names] is wider than
+/// 12px, or less (down to 9px) when a word of one of [names] is wider than
 /// [width] at 12px.
 double _suggestedNameSize(
   BuildContext context,
@@ -977,7 +991,7 @@ double _suggestedNameSize(
   if (widest <= width) return 12;
   // Text width grows with the font size; floor to half pixels.
   final size = (12 * width / widest * 2).floorToDouble() / 2;
-  return size.clamp(10, 12).toDouble();
+  return size.clamp(9, 12).toDouble();
 }
 
 class _SuggestedCard extends StatelessWidget {
@@ -1125,23 +1139,27 @@ class _DownloadedCard extends StatelessWidget {
             padding: const EdgeInsets.all(8),
             child: Row(
               children: [
-                // Every name at the same 26px: the tile is 40px tall and at
-                // least 40px wide, and grows to fit long names (Al-Ikhlas,
-                // An-Nas) instead of letting them spill out. The calligraphy
-                // stays while playing: no equaliser here.
+                // The same box for every surah, so the names beside it line
+                // up. At 24px the widest calligraphy (Al-Kafirun) is 44px:
+                // all fit with 6px or more on each side. Larger system text
+                // shrinks to the box. It stays while playing: no equaliser.
                 Container(
+                  key: Key('downloaded_glyph_${surah.id}'),
+                  width: 56,
                   height: 40,
-                  constraints: const BoxConstraints(minWidth: 40),
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: c.raise2,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: SurahGlyph(
-                    surahId: surah.id,
-                    size: 26,
-                    color: c.accent,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SurahGlyph(
+                      surahId: surah.id,
+                      size: 24,
+                      color: c.accent,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
@@ -559,13 +560,17 @@ Future<void> _showPlatformToast(String message) async {
 }
 
 /// Bottom sheet of the Listening screens: 24 top corners, a grab handle,
-/// at most the screen minus the status bar minus 40.
+/// at most [ListeningTokens.maxSheetFraction] of the screen.
+///
+/// With [toEdge] the content goes down to the bottom edge: a list then ends
+/// with [listeningSheetBottom] so its last row stays clear of it.
 Future<T?> showListeningSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
+  bool toEdge = false,
 }) {
-  final media = MediaQuery.of(context);
-  final maxHeight = media.size.height - media.padding.top - 40;
+  final maxHeight =
+      MediaQuery.sizeOf(context).height * ListeningTokens.maxSheetFraction;
   return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: true,
@@ -592,12 +597,21 @@ Future<T?> showListeningSheet<T>(
             const ListeningGrabHandle(),
             Flexible(child: builder(context)),
             // `.sheet{padding-bottom:calc(8px + var(--sab))}`
-            SizedBox(height: 8 + MediaQuery.paddingOf(context).bottom),
+            if (!toEdge) SizedBox(height: listeningSheetBottom(context)),
           ],
         ),
   );
 }
 
+/// Space under a sheet's content: 8 above the home indicator or the keyboard.
+double listeningSheetBottom(BuildContext context) =>
+    8 +
+    math.max(
+      MediaQuery.paddingOf(context).bottom,
+      MediaQuery.viewInsetsOf(context).bottom,
+    );
+
+/// A straight line with the weight and colour of the full player's chevron.
 class ListeningGrabHandle extends StatelessWidget {
   const ListeningGrabHandle({super.key});
 
@@ -606,10 +620,10 @@ class ListeningGrabHandle extends StatelessWidget {
     padding: const EdgeInsets.only(top: 8, bottom: 10),
     child: Container(
       width: 36,
-      height: 4,
+      height: 5,
       decoration: BoxDecoration(
-        color: ListeningColors.of(context).tint22,
-        borderRadius: BorderRadius.circular(2),
+        color: ListeningColors.of(context).handle,
+        borderRadius: BorderRadius.circular(3),
       ),
     ),
   );

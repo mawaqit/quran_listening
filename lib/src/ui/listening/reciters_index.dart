@@ -9,6 +9,7 @@ import '../../providers/audio_provider.dart';
 import '../../providers/favorite_reciter.dart';
 import '../../providers/reciters_controller.dart';
 import '../design/listening_empty_state.dart';
+import '../design/list_fade.dart';
 import '../design/listening_icons.dart';
 import '../design/listening_tokens.dart';
 import 'actions.dart';
@@ -308,15 +309,7 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
                   ),
                 ),
                 Expanded(
-                  child: ShaderMask(
-                    shaderCallback:
-                        (rect) => LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: const [Colors.transparent, Colors.white],
-                          stops: [0, 18 / rect.height],
-                        ).createShader(rect),
-                    blendMode: BlendMode.dstIn,
+                  child: ListeningListFade(
                     child: CustomScrollView(
                       controller: _scroll,
                       slivers: slivers,

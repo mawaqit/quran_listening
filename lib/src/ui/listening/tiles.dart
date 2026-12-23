@@ -663,10 +663,15 @@ class ListeningReciterAvatar extends StatelessWidget {
     this.onRemove,
     this.removeLabel,
     this.small = false,
+    this.size,
   });
 
   final ReciterGroup group;
   final VoidCallback onTap;
+
+  /// The photo with its ring, as wide as the name under it. Without one:
+  /// 60 in 68, or as [small] says.
+  final double? size;
 
   /// The Reciters screen's Recent shelf (`.avs.small`): 64 wide, 52px photo.
   final bool small;
@@ -685,7 +690,11 @@ class ListeningReciterAvatar extends StatelessWidget {
   /// Height of the avatar (photo, gap and two lines of name) as laid out:
   /// measured with the real font and text size, so a shelf sized with it
   /// never cuts the name.
-  static double extent(BuildContext context, {bool small = false}) {
+  static double extent(
+    BuildContext context, {
+    bool small = false,
+    double? size,
+  }) {
     final painter = TextPainter(
       text: TextSpan(
         text: 'A\nA',
@@ -697,15 +706,16 @@ class ListeningReciterAvatar extends StatelessWidget {
     )..layout();
     final height = painter.height;
     painter.dispose();
-    return (small ? 52.0 : 60.0) + 8 + height.ceilToDouble();
+    return (size ?? (small ? 52.0 : 60.0)) + 8 + height.ceilToDouble();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = ListeningColors.of(context);
-    final pic = small ? 52.0 : 60.0;
+    final pic = size ?? (small ? 52.0 : 60.0);
+    final width = size ?? (small ? 64.0 : 68.0);
     return SizedBox(
-      width: small ? 64 : 68,
+      width: width,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -752,7 +762,7 @@ class ListeningReciterAvatar extends StatelessWidget {
                   const SizedBox(height: 8),
                   _AvatarName(
                     name: group.name,
-                    width: small ? 64 : 68,
+                    width: width,
                     style: _nameStyle.copyWith(
                       color: isCurrent ? c.accent : c.ink2,
                     ),
@@ -764,7 +774,7 @@ class ListeningReciterAvatar extends StatelessWidget {
           if (isCurrent)
             PositionedDirectional(
               end: 2,
-              top: 40,
+              top: pic - (small ? 12 : 20),
               child:
                   isPlaying
                       ? _EqDisc(playing: true, size: 24)

@@ -93,6 +93,10 @@ void main() {
     testWidgets('Browse reciters in empty downloads opens the reciters list', (
       tester,
     ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(412, 915);
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(env.app(const ListeningHome()));
       await settle(tester);
       final browse = find.byKey(const Key('home_downloads_browse'));
@@ -250,6 +254,10 @@ void main() {
     testWidgets('coming back to the tab reopens the screen the user left', (
       tester,
     ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(412, 915);
+      addTearDown(tester.view.reset);
       for (var i = 1; i <= 5; i++) {
         await tester.runAsync(() => saveDownload(1, i));
       }
@@ -295,13 +303,15 @@ void main() {
     testWidgets('suggested names wrap between words, at one size', (
       tester,
     ) async {
-      // The test font is one em per letter: at this width a tile's name
-      // fits 14 letters at 12px.
+      // The test font is one em per letter: with text this small a card's
+      // name fits 11 letters at 12px.
+      tester.platformDispatcher.textScaleFactorTestValue = 0.45;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       env.reciters.reciters = [
-        recitation(1, main: 1, name: 'Abdulrahmanxxxxx Alsudaes'),
+        recitation(1, main: 1, name: 'Abdulrahmanx Alsudaes'),
         recitation(2, main: 2, name: 'Saud Al-Shuraim'),
         recitation(3, main: 3, name: 'Maher Al Meaqli'),
         recitation(4, main: 4, name: 'Mishary Alafasi'),
@@ -319,7 +329,7 @@ void main() {
             ),
           ),
       ];
-      // One size for all, smaller than 12 so the 16-letter word fits.
+      // One size for all, smaller than 12 so the 12-letter word fits.
       final sizes = {for (final p in names) p.text.style?.fontSize};
       expect(sizes, hasLength(1));
       expect(sizes.single, lessThan(12));
@@ -437,6 +447,29 @@ void main() {
       expect(find.byKey(const Key('home_downloads_empty')), findsOneWidget);
       expect(find.text('You’re offline.'), findsOneWidget);
       expect(find.textContaining('still play'), findsNothing);
+    });
+
+    testWidgets('downloaded cards: the same calligraphy box for every surah', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        for (final id in [113, 114, 1, 109]) {
+          await saveDownload(1, id);
+        }
+      });
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 1400);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(env.app(const ListeningHome()));
+      await settle(tester);
+      for (final id in [113, 114, 1, 109]) {
+        final box = tester.getRect(find.byKey(Key('downloaded_glyph_$id')));
+        final card = tester.getRect(find.byKey(Key('downloaded_card_1_$id')));
+        expect(box.size, const Size(56, 40), reason: 'surah $id');
+        expect(box.left - card.left, 8, reason: 'surah $id');
+      }
     });
 
     testWidgets('failed reciters show the error card with Retry', (

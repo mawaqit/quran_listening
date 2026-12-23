@@ -14,6 +14,7 @@ import '../../providers/audio_provider.dart';
 import '../../providers/download_controller.dart';
 import '../../providers/reciters_controller.dart';
 import '../design/glass.dart';
+import '../design/list_fade.dart';
 import '../design/listening_empty_state.dart';
 import '../design/listening_icons.dart';
 import '../design/listening_tokens.dart';
@@ -273,7 +274,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                         setState(() {});
                       },
                     ),
-                  Expanded(child: body),
+                  Expanded(child: ListeningListFade(child: body)),
                 ],
               ),
             ),
