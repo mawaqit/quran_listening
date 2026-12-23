@@ -69,6 +69,13 @@ class ListeningScreenBar extends StatelessWidget {
   }
 }
 
+/// For a list whose search text changed: back up to [offset], where its first
+/// result shows. Left where it was, the first results would be above the
+/// screen.
+void scrollToFirstResult(ScrollController scroll, {double offset = 0}) {
+  if (scroll.hasClients && scroll.offset > offset) scroll.jumpTo(offset);
+}
+
 /// Search field of the Listening screens: 44 tall, clear button only while
 /// there is text; clearing keeps the focus in the field.
 class ListeningSearchBar extends StatefulWidget {

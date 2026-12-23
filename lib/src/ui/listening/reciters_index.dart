@@ -33,11 +33,13 @@ class RecitersIndexScreen extends StatefulWidget {
 }
 
 class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
+  final _scroll = ScrollController();
   final _query = TextEditingController();
   late ReciterFilter _filter = widget.initialFilter;
 
   @override
   void dispose() {
+    _scroll.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -277,7 +279,10 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
                   autofocus: widget.focusSearch,
                   hint: ls.searchReciters,
                   semanticLabel: ls.reciterSearchLabel,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) {
+                    scrollToFirstResult(_scroll);
+                    setState(() {});
+                  },
                 ),
                 SizedBox(
                   height: 58,
@@ -312,7 +317,10 @@ class _RecitersIndexScreenState extends State<RecitersIndexScreen> {
                           stops: [0, 18 / rect.height],
                         ).createShader(rect),
                     blendMode: BlendMode.dstIn,
-                    child: CustomScrollView(slivers: slivers),
+                    child: CustomScrollView(
+                      controller: _scroll,
+                      slivers: slivers,
+                    ),
                   ),
                 ),
               ],

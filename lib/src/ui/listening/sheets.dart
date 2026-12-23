@@ -95,6 +95,8 @@ class _MissingSheet extends StatefulWidget {
 }
 
 class _MissingSheetState extends State<_MissingSheet> {
+  /// The list of the step showing.
+  final _scroll = ScrollController();
   late final TextEditingController _listQuery = TextEditingController(
     text: widget.initialQuery,
   );
@@ -103,6 +105,7 @@ class _MissingSheetState extends State<_MissingSheet> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _listQuery.dispose();
     _reciterQuery.dispose();
     super.dispose();
@@ -163,7 +166,10 @@ class _MissingSheetState extends State<_MissingSheet> {
           controller: _listQuery,
           hint: ls.searchSurah,
           margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) {
+            scrollToFirstResult(_scroll);
+            setState(() {});
+          },
         ),
         const SizedBox(height: 12),
         Flexible(
@@ -174,6 +180,7 @@ class _MissingSheetState extends State<_MissingSheet> {
                     sub: ls.noSurahMatchesSub,
                   )
                   : ListView.separated(
+                    controller: _scroll,
                     shrinkWrap: !_full,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     itemCount: shown.length,
@@ -248,7 +255,10 @@ class _MissingSheetState extends State<_MissingSheet> {
           controller: _reciterQuery,
           hint: ls.searchReciters,
           margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) {
+            scrollToFirstResult(_scroll);
+            setState(() {});
+          },
         ),
         const SizedBox(height: 12),
         Flexible(
@@ -259,6 +269,7 @@ class _MissingSheetState extends State<_MissingSheet> {
                     sub: ls.noReciterMatchesSub,
                   )
                   : ListView.separated(
+                    controller: _scroll,
                     shrinkWrap: !_full,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     itemCount: list.length,

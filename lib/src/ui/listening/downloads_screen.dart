@@ -43,6 +43,7 @@ class DownloadsScreen extends StatefulWidget {
 }
 
 class _DownloadsScreenState extends State<DownloadsScreen> {
+  final _scroll = ScrollController();
   final _query = TextEditingController();
   Set<String>? _selected;
 
@@ -70,6 +71,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   @override
   void dispose() {
     _introTimer?.cancel();
+    _scroll.dispose();
     _query.dispose();
     listeningHidesNavbar.value = false;
     super.dispose();
@@ -204,6 +206,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       );
     } else {
       body = ListView.separated(
+        controller: _scroll,
         padding: EdgeInsets.fromLTRB(
           16,
           6,
@@ -265,7 +268,10 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                       controller: _query,
                       hint: ls.searchSurah,
                       margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) {
+                        scrollToFirstResult(_scroll);
+                        setState(() {});
+                      },
                     ),
                   Expanded(child: body),
                 ],

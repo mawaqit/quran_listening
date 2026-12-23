@@ -314,7 +314,14 @@ class _ReciterPageState extends State<ReciterPage> {
                                 horizontal: 16,
                                 vertical: 12,
                               ),
-                              onChanged: (_) => setState(() {}),
+                              onChanged: (_) {
+                                // The header stays as collapsed as it is.
+                                scrollToFirstResult(
+                                  _scroll,
+                                  offset: _collapseRange,
+                                );
+                                setState(() {});
+                              },
                             ),
                           ),
                         ),
