@@ -23,9 +23,17 @@ class SurahGlyph extends StatelessWidget {
 
   static String glyphFor(int surahId) => String.fromCharCode(0xE000 + surahId);
 
+  /// Al-Isra, Al-Adiyat and Al-Falaq: the font declares them 1024 units wide
+  /// but draws them 1253, so without room they stick out on the right.
+  static const _tooNarrow = {17, 98, 113};
+
+  /// The missing width in em, with the 10 units the other names keep after
+  /// the ink.
+  static const _missingWidth = 239 / 1024;
+
   @override
   Widget build(BuildContext context) {
-    return ExcludeSemantics(
+    final name = ExcludeSemantics(
       child: Text(
         glyphFor(surahId),
         textDirection: TextDirection.rtl,
@@ -42,5 +50,9 @@ class SurahGlyph extends StatelessWidget {
         ),
       ),
     );
+    if (!_tooNarrow.contains(surahId)) return name;
+    final width = MediaQuery.textScalerOf(context).scale(size) * _missingWidth;
+    // On the right in both directions: that is where the ink spills.
+    return Padding(padding: EdgeInsets.only(right: width), child: name);
   }
 }
