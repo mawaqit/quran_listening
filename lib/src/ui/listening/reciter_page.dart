@@ -375,7 +375,10 @@ class _ReciterPageState extends State<ReciterPage> {
       ];
     }
     final q = _query.text;
-    final offline = context.listening.connectivity.isOffline;
+    // Listened to: the rows' look and order change with the connection.
+    final offline = context.select<ListeningController, bool>(
+      (l) => l.connectivity.isOffline,
+    );
     final downloads = context.listening.downloads;
     var hits = recorded.where((s) => surahMatches(s, q)).toList();
     if (offline && q.isEmpty) {

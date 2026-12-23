@@ -142,6 +142,8 @@ class _MissingSheetState extends State<_MissingSheet> {
     final reciters = context.select<RecitorsProvider, List<Reciter>>(
       (p) => p.reciters,
     );
+    // Rebuilds the rows when the connection changes: [canPlay] only reads it.
+    context.select<ListeningController, bool>((l) => l.connectivity.isOffline);
     final index = context.listening.surahIndex(reciters);
     final missing = [
       for (final id in widget.reciter.missingSurahIds)
