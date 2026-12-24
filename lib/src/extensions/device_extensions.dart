@@ -12,9 +12,9 @@ extension DeviceTypeExtension on BuildContext {
 
   bool get isTabletOrDesktop => _width >= 900;
 
-  bool get isLandscape => MediaQuery.of(this).orientation == Orientation.landscape;
+  bool get isLandscape =>
+      MediaQuery.of(this).orientation == Orientation.landscape;
 }
-
 
 extension ContextExtensions on BuildContext {
   double get screenHeight => MediaQuery.of(this).size.height;

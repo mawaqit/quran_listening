@@ -130,7 +130,9 @@ class _WatchPlaybackConfirmationBottomSheetState
                           Icon(
                             Icons.info_outline,
                             size: 16,
-                            color: context.colorScheme.primaryFixed.withOpacity(0.6),
+                            color: context.colorScheme.primaryFixed.withOpacity(
+                              0.6,
+                            ),
                           ),
                           const SizedBox(width: 4),
                           Flexible(
@@ -138,7 +140,8 @@ class _WatchPlaybackConfirmationBottomSheetState
                               context.tr.take_time_appear_watch,
                               style: TextStyle(
                                 fontSize: context.sp(10),
-                                color: context.colorScheme.primaryFixed.withOpacity(0.6),
+                                color: context.colorScheme.primaryFixed
+                                    .withOpacity(0.6),
                                 fontWeight: FontWeight.w500,
                               ),
                               textAlign: TextAlign.center,

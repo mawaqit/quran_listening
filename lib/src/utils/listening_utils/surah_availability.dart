@@ -17,3 +17,20 @@ extension ReciterSurahAvailability on Reciter {
   bool hasSurah(int surahId) =>
       surahsList?.contains(surahId.toString()) ?? false;
 }
+
+extension ReciterMissingSurahs on Reciter {
+  /// True when [surahId] can be played with this recitation. An unknown
+  /// (empty) list counts as complete, like [hasMissingSurahs].
+  bool offersSurah(int surahId) =>
+      availableSurahCount == 0 || hasSurah(surahId);
+
+  /// Surah ids (1..114) this recitation does not provide, in order.
+  List<int> get missingSurahIds {
+    if (!hasMissingSurahs) return const [];
+    final available = surahsList!.map(int.tryParse).whereType<int>().toSet();
+    return [
+      for (var id = 1; id <= kTotalQuranSurahs; id++)
+        if (!available.contains(id)) id,
+    ];
+  }
+}

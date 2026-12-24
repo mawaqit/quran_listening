@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mawaqit_quran_listening/mawaqit_quran_listening.dart';
-import 'package:mawaqit_quran_listening/src/utils/listening_utils/surah_availability.dart';
 
 Reciter _reciter(List<String>? surahs) => Reciter(
   id: 1,

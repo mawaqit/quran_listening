@@ -69,7 +69,9 @@ class QuranApi {
     required int reciterId,
   }) async {
     var url = 'https://mp3quran.net/api/v3/suwar';
-    Log.i('QuranApi: Fetching recitations from: $url for reciter ID: $reciterId');
+    Log.i(
+      'QuranApi: Fetching recitations from: $url for reciter ID: $reciterId',
+    );
 
     try {
       final response = await dio.get<Map>(url);
@@ -85,7 +87,11 @@ class QuranApi {
         return [];
       }
     } catch (e, stackTrace) {
-      Log.e('QuranApi: Error fetching recitations: $e', error: e, stackTrace: stackTrace);
+      Log.e(
+        'QuranApi: Error fetching recitations: $e',
+        error: e,
+        stackTrace: stackTrace,
+      );
       rethrow;
     }
   }

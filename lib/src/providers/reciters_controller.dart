@@ -38,43 +38,36 @@ class RecitorsProvider extends ChangeNotifier {
 
   bool get isError => state == RecitersScreenState.failed;
 
-  Future<void> getReciters(BuildContext context, {String? language}) async {
-    String? localeName = language ?? context.tr.localeName;
-    List<String> availableLocales = [
-      'ar',
-      'en',
-      'fr',
-      'ru',
-      'de',
-      'es',
-      'tr',
-      'cn',
-      'th',
-      'ur',
-      'bn',
-      'bs',
-      'ug',
-      'fa',
-      'tg',
-      'ml',
-      'tl',
-      'id',
-      'pt',
-      'ha',
-      'sw',
-    ];
+  /// The language of the reciter and surah names: the one being loaded, or
+  /// the last one loaded. Null until the first [getReciters].
+  String? get language => _language;
+  String? _language;
 
-    if (localeName == "ku") {
-      localeName = 'ar';
-    } else if (!availableLocales.contains(localeName)) {
-      localeName = 'en';
-    }
+  static const _availableLanguages = [
+    'ar', 'en', 'fr', 'ru', 'de', 'es', 'tr', 'cn', 'th', 'ur', 'bn', //
+    'bs', 'ug', 'fa', 'tg', 'ml', 'tl', 'id', 'pt', 'ha', 'sw',
+  ];
+
+  /// The reciters API language for the app's [localeName]: Kurdish reads
+  /// Arabic, other missing languages read English.
+  static String languageFor(String localeName) {
+    if (localeName == 'ku') return 'ar';
+    return _availableLanguages.contains(localeName) ? localeName : 'en';
+  }
+
+  Future<void> getReciters(BuildContext context, {String? language}) async {
+    final localeName = languageFor(language ?? context.tr.localeName);
+    _language = localeName;
+    // A newer call for another language started: drop this one's answer.
+    bool stale() => _language != localeName;
 
     try {
       state = RecitersScreenState.loading;
       notifyListeners();
 
-      reciters = await _repository.getReciters(localeName);
+      final loaded = await _repository.getReciters(localeName);
+      if (stale()) return;
+      reciters = loaded;
       inspect(reciters);
       originalReciters = reciters;
       recitersForFavorite = reciters;
@@ -88,8 +81,10 @@ class RecitorsProvider extends ChangeNotifier {
       bool isReciterLocalExist = await _repository.isReciterLocalExist(
         localeName,
       );
+      if (stale()) return;
       if (!isReciterLocalExist) {
         reciters = await QuranApi.reciters(language: localeName);
+        if (stale()) return;
         originalReciters = reciters;
         recitersForFavorite = reciters;
 
@@ -105,6 +100,7 @@ class RecitorsProvider extends ChangeNotifier {
       if (!context.mounted) return;
       await checkLocalSurahs(context: context, locale: localeName);
     } on Exception {
+      if (stale()) return;
       state = RecitersScreenState.failed;
       notifyListeners();
     }
@@ -139,9 +135,14 @@ class RecitorsProvider extends ChangeNotifier {
         );
       }
     }
+    if (_language != localeName) return;
     if (surahList.isNotEmpty) {
-      recitationManager.surahs = await recitationManager
-          .getSearchableSurahsForBase(surahList, localeName);
+      final named = await recitationManager.getSearchableSurahsForBase(
+        surahList,
+        localeName,
+      );
+      if (_language != localeName) return;
+      recitationManager.useSurahs(named);
     }
     notifyListeners();
   }

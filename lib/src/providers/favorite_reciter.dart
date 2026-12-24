@@ -26,7 +26,11 @@ class FavoriteReciter extends ChangeNotifier {
       }
       return res;
     } catch (error, stackTrace) {
-      Log.e("Error adding reciter to favorite: $error", error: error, stackTrace: stackTrace);
+      Log.e(
+        "Error adding reciter to favorite: $error",
+        error: error,
+        stackTrace: stackTrace,
+      );
       return false;
     }
   }
@@ -39,7 +43,11 @@ class FavoriteReciter extends ChangeNotifier {
       }
       return res;
     } catch (error, stackTrace) {
-      Log.e("Error removing reciter from favorite: $error", error: error, stackTrace: stackTrace);
+      Log.e(
+        "Error removing reciter from favorite: $error",
+        error: error,
+        stackTrace: stackTrace,
+      );
       return false;
     }
   }

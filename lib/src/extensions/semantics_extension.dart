@@ -36,7 +36,7 @@ class SemanticLocaleResolver {
   static Locale resolve(Locale appLocale, {required bool isAndroid}) {
     final platformKey = isAndroid ? 'android' : 'ios';
     final fallbackCode =
-    _kSemanticFallback[appLocale.languageCode]?[platformKey];
+        _kSemanticFallback[appLocale.languageCode]?[platformKey];
 
     if (fallbackCode == null) return appLocale;
     return const Locale('en', 'GB');
@@ -54,8 +54,10 @@ AppLocalizations _lookupSemanticTr(Locale locale) {
   }
 }
 
-AppLocalizations semanticTrForLocale(Locale appLocale,
-    {required bool isAndroid}) {
+AppLocalizations semanticTrForLocale(
+  Locale appLocale, {
+  required bool isAndroid,
+}) {
   final resolved = SemanticLocaleResolver.resolve(
     appLocale,
     isAndroid: isAndroid,
@@ -85,9 +87,9 @@ extension SemanticLocalizationsX on BuildContext {
   bool get usesSemanticLocaleFallback {
     final appLocale = Localizations.localeOf(this);
     return SemanticLocaleResolver.resolve(
-      appLocale,
-      isAndroid: Platform.isAndroid,
-    ) !=
+          appLocale,
+          isAndroid: Platform.isAndroid,
+        ) !=
         appLocale;
   }
 }
@@ -144,11 +146,12 @@ extension SemanticsX on Widget {
       label: label,
       hint: hint,
       value: value,
-      localeForSubtree: localeForSubtree ??
-        SemanticLocaleResolver.resolve(
-        Localizations.localeOf(context!),
-        isAndroid: Platform.isAndroid,
-        ),
+      localeForSubtree:
+          localeForSubtree ??
+          SemanticLocaleResolver.resolve(
+            Localizations.localeOf(context!),
+            isAndroid: Platform.isAndroid,
+          ),
       button: button,
       textField: textField,
       selected: selected,
@@ -252,5 +255,4 @@ extension SemanticsX on Widget {
       button: true,
     );
   }
-
 }

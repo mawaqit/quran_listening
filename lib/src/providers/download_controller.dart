@@ -22,7 +22,8 @@ class DownloadController extends ChangeNotifier {
 
   final Map<String, Map<String, double>> _inProgressSurahs = {};
   final Map<String, CancelToken> _activeDownloads = {};
-  final Queue<QueuedDownloadRequest> _downloadQueue = Queue<QueuedDownloadRequest>();
+  final Queue<QueuedDownloadRequest> _downloadQueue =
+      Queue<QueuedDownloadRequest>();
   final Map<String, QueuedDownloadRequest> _queuedDownloadsByKey = {};
   final Map<String, Set<String>> _queuedSurahs = {};
   final Map<String, BulkDownloadSession> _bulkSessions = {};
@@ -109,8 +110,12 @@ class DownloadController extends ChangeNotifier {
   }
 
   void searchDownloadedSurah(String word) {
-    surahRecitorList = originalSurahRecitorList.where((element) {
-          return element.surah.name?.toLowerCase().contains(word.toLowerCase()) ?? false;
+    surahRecitorList =
+        originalSurahRecitorList.where((element) {
+          return element.surah.name?.toLowerCase().contains(
+                word.toLowerCase(),
+              ) ??
+              false;
         }).toList();
     notifyListeners();
   }
@@ -245,7 +250,8 @@ class DownloadController extends ChangeNotifier {
         connectTimeout: const Duration(seconds: 30),
         receiveTimeout: const Duration(seconds: 60),
         followRedirects: true,
-        validateStatus: (status) => status != null && (status < 400 || status == 416),
+        validateStatus:
+            (status) => status != null && (status < 400 || status == 416),
       ),
     );
 
@@ -269,7 +275,9 @@ class DownloadController extends ChangeNotifier {
     final probeContentRange = probe.headers.value('content-range') ?? '';
     int totalSize =
         RegExp(r'/(\d+)$').firstMatch(probeContentRange) != null
-            ? int.parse(RegExp(r'/(\d+)$').firstMatch(probeContentRange)!.group(1)!)
+            ? int.parse(
+              RegExp(r'/(\d+)$').firstMatch(probeContentRange)!.group(1)!,
+            )
             : int.tryParse(probe.headers.value('content-length') ?? '') ?? 0;
 
     if (totalSize == 0) throw Exception('Unable to determine file size');
@@ -489,7 +497,8 @@ class DownloadController extends ChangeNotifier {
       }
 
       final batch = chunks.sublist(
-        i, (i + concurrentChunks).clamp(0, chunks.length),
+        i,
+        (i + concurrentChunks).clamp(0, chunks.length),
       );
       final errors = <Object>[];
       await Future.wait(
@@ -647,8 +656,13 @@ class DownloadController extends ChangeNotifier {
       reciterId: reciterId,
       chapterId: chapterId,
     );
-    if (_activeDownloads.containsKey(downloadKey) || _queuedDownloadsByKey.containsKey(downloadKey) ||
-        singleSavedRecitation(reciterId: int.parse(reciterId), recitationId: int.parse(chapterId),) != null) {
+    if (_activeDownloads.containsKey(downloadKey) ||
+        _queuedDownloadsByKey.containsKey(downloadKey) ||
+        singleSavedRecitation(
+              reciterId: int.parse(reciterId),
+              recitationId: int.parse(chapterId),
+            ) !=
+            null) {
       return;
     }
 
@@ -682,8 +696,17 @@ class DownloadController extends ChangeNotifier {
     final reciterId = reciter.id.toString();
     final totalSurahs = reciter.totalSurah ?? surahs.length;
     final chaptersToDownload =
-        surahs.where((chapter) => singleSavedRecitation(reciterId: reciter.id, recitationId: chapter.id,) == null,
-            ).map((chapter) => chapter.id.toString()).toSet();
+        surahs
+            .where(
+              (chapter) =>
+                  singleSavedRecitation(
+                    reciterId: reciter.id,
+                    recitationId: chapter.id,
+                  ) ==
+                  null,
+            )
+            .map((chapter) => chapter.id.toString())
+            .toSet();
 
     if (chaptersToDownload.isEmpty) return;
 
@@ -711,7 +734,14 @@ class DownloadController extends ChangeNotifier {
 
     final incompleteChapterIds = Set<String>.from(session.chapterIds);
 
-    await Future.wait(incompleteChapterIds.map((chapterId) => cancelDownload(reciterId: reciterId, chapterId: chapterId)).toList());
+    await Future.wait(
+      incompleteChapterIds
+          .map(
+            (chapterId) =>
+                cancelDownload(reciterId: reciterId, chapterId: chapterId),
+          )
+          .toList(),
+    );
 
     _bulkSessions.remove(reciterId);
     notifyListeners();
@@ -763,7 +793,8 @@ class DownloadController extends ChangeNotifier {
   }
 
   void _processQueue() {
-    while (_activeDownloads.length < oneTimeDownloadLimit && _downloadQueue.isNotEmpty) {
+    while (_activeDownloads.length < oneTimeDownloadLimit &&
+        _downloadQueue.isNotEmpty) {
       final request = _downloadQueue.removeFirst();
       if (!_queuedDownloadsByKey.containsKey(request.downloadKey)) {
         continue;
